@@ -38,6 +38,7 @@ Puis ouvrir http://127.0.0.1:8000/ (interface) ou http://127.0.0.1:8000/docs (AP
 | `GET /produits` | liste des produits du référentiel |
 | `GET /alertes` | accords fournisseurs, devis sans réponse depuis plus de 10 jours |
 | `GET /devis` | devis nettoyés (filtre `statut`) |
+| `POST /pre-devis/chiffrer` | chiffre une fiche de chantier (brouillon à valider, jamais envoyé seul) |
 | `GET /referentiel/tva` | taux de TVA d'un produit, règle appliquée, source, points à vérifier |
 | `GET /referentiel/graphe/{noeud}` | voisins d'un noeud du graphe |
 
@@ -47,4 +48,5 @@ Puis ouvrir http://127.0.0.1:8000/ (interface) ou http://127.0.0.1:8000/docs (AP
 - Volet solaire Bubendorff : Delta R = 0,22 alors que la règle exige strictement plus de 0,22 : TVA 10 %.
 - Suivi des devis : dates sans année supposées en 2026, statut « ok » lu comme signé, 22 devis sans statut,
   montants HT/TTC non précisés. Chaque ligne garde ses anomalies dans la colonne `anomalies`.
+- Chiffrage : trois hypothèses à faire valider (remise fournisseur sur le prix d'achat, majorations de pose additionnées, pose à la TVA de la ligne), renvoyées dans chaque réponse.
 - Pas encore : pré-devis par LLM, OCR des factures, rapprochement comptable, déploiement.

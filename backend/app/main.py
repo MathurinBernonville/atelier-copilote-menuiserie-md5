@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, rules
+from . import chiffrage, config, db, rules
 from etl.clean_devis import STATUTS_EN_COURS
 
 app = FastAPI(title="Atelier copilote Menuiserie MD5", version="0.1.0")
@@ -87,6 +87,18 @@ def tva(produit: str, age_logement_ans: float | None = None, local_pro: bool = F
     return {"produit": produit, "taux_tva_pct": d.taux, "regle": d.regle, "explication": d.explication,
             "a_verifier": d.verifications, "source": d.source,
             "statut": "a_verifier" if d.verifications else "confirme"}
+
+
+@app.post("/pre-devis/chiffrer")
+def pre_devis(fiche: chiffrage.FicheChantier):
+    """Chiffre une fiche de chantier. Ne renvoie qu'un brouillon : Bruno doit le valider."""
+    produits = {p["ref"]: p for p in q("SELECT * FROM produits")}
+    regles = {r["code"]: r for r in q("SELECT * FROM regles")}
+    fournisseurs = {f["nom"]: f for f in q("SELECT * FROM fournisseurs")}
+    try:
+        return chiffrage.chiffrer(fiche, produits, regles, fournisseurs, aujourdhui())
+    except KeyError as e:
+        raise HTTPException(422, f"Produit inconnu: {e.args[0]}")
 
 
 @app.get("/referentiel/graphe/{noeud}")
