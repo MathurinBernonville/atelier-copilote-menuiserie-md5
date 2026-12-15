@@ -2,3 +2,6 @@
 .venv/
 node_modules/
 __pycache__/
+*.db
+.pytest_cache/
+Pack-Marine-Michel-MD5/
