@@ -63,17 +63,17 @@ def alertes():
     for f in q("SELECT * FROM fournisseurs WHERE date_fin_accord IS NOT NULL"):
         fin = date.fromisoformat(f["date_fin_accord"])
         if not f["accord_actif"]:
-            out.append({"type": "accord_expire", "gravite": "haute", "cible": f["nom"],
-                        "message": f"Accord {f['nom']} expiré depuis le {fin}."})
+            out.append({"type": "accord_expire", "gravite": "haute", "cible": f["nom"], "date_fin": fin.isoformat(),
+                        "jours": (fin - t).days, "message": f"Accord {f['nom']} expiré depuis le {fin}."})
         elif fin - t <= timedelta(days=30):
             out.append({"type": "accord_bientot_expire", "gravite": "moyenne", "cible": f["nom"],
-                        "message": f"Accord {f['nom']} se termine le {fin} (dans {(fin - t).days} j)."})
+                        "date_fin": fin.isoformat(), "jours": (fin - t).days, "message": f"Accord {f['nom']} se termine le {fin} (dans {(fin - t).days} j)."})
     for d in q("SELECT id,client,date,statut FROM devis WHERE statut IN ('envoye','en_attente','relance') "
                "AND date IS NOT NULL"):
         age = (t - date.fromisoformat(d["date"])).days
         if age > 10:
             out.append({"type": "devis_sans_reponse", "gravite": "moyenne", "cible": d["id"],
-                        "message": f"Devis {d['id']} ({d['client']}) sans réponse depuis {age} jours."})
+                        "client": d["client"], "jours": age, "message": f"Devis {d['id']} ({d['client']}) sans réponse depuis {age} jours."})
     return {"date_reference": t.isoformat(), "total": len(out), "alertes": out}
 
 
