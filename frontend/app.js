@@ -75,41 +75,43 @@ function indicateurs(d) {
 }
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 function graphique(mois) {
-  const NS = "http://www.w3.org/2000/svg", L = 720, H = 290, g = 46, droite = 8, haut = 16, base = 232, regle = 28;
+  const NS = "http://www.w3.org/2000/svg", L = 560, H = 272, g = 40, droite = 6, haut = 18, base = 220, regle = 14;
   const zone = L - g - droite, larg = zone / mois.length;
   const max = Math.max(...mois.map(m => m.montant), 1), plafond = Math.ceil(max / 20000) * 20000;
   const y = v => base - (v / plafond) * (base - haut);
+  const nom = m => +m.mois.slice(5) - 1;
+  const top = mois.reduce((a, m) => m.montant > a.montant ? m : a, mois[0]);
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${L} ${H}`); svg.setAttribute("width", "100%");
   svg.setAttribute("role", "img");
-  const top = mois.reduce((a, m) => m.montant > a.montant ? m : a, mois[0]);
-  svg.setAttribute("aria-label", `Chiffre d'affaires prévisionnel par mois. Maximum en ${MOIS[+top.mois.slice(5) - 1]} : ${euros(top.montant)}.`);
-  const ajout = (nom, attrs, texte) => {
-    const n = document.createElementNS(NS, nom);
+  svg.setAttribute("aria-label", `Chiffre d'affaires prévisionnel par mois. Maximum en ${MOIS[nom(top)]} : ${euros(top.montant)}.`);
+  const ajout = (tag, attrs, texte) => {
+    const n = document.createElementNS(NS, tag);
     Object.entries(attrs).forEach(([a, v]) => n.setAttribute(a, v));
     if (texte != null) n.textContent = texte;
     svg.append(n); return n;
   };
   for (let i = 0; i <= 4; i++) {
     const v = (plafond / 4) * i;
-    ajout("line", { x1: g, x2: L - droite, y1: y(v), y2: y(v), stroke: "#e3e6e1", "stroke-width": 1 });
-    ajout("text", { x: g - 8, y: y(v) + 4, "text-anchor": "end" }, Math.round(v / 1000) + " k");
+    ajout("line", { x1: g, x2: L - droite, y1: y(v), y2: y(v), class: "grille" });
+    ajout("text", { x: g - 8, y: y(v) + 4, "text-anchor": "end", class: "axe" }, v === 0 ? "0" : Math.round(v / 1000) + " k");
   }
   mois.forEach((m, i) => {
-    const x = g + i * larg, w = larg * 0.62, bx = x + (larg - w) / 2;
-    const r = ajout("rect", { class: "barre", x: bx, y: y(m.montant), width: w, height: base - y(m.montant), rx: 2 });
-    r.append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${MOIS[+m.mois.slice(5) - 1]} : ${euros(m.montant)}` }));
-    ajout("text", { x: bx + w / 2, y: y(m.montant) - 6, "text-anchor": "middle" }, Math.round(m.montant / 1000));
+    const x = g + i * larg, w = larg * 0.6, bx = x + (larg - w) / 2;
+    const r = ajout("rect", { class: "barre" + (m === top ? " barre--pic" : ""), x: bx, y: y(m.montant), width: w, height: base - y(m.montant), rx: 2 });
+    r.append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${MOIS[nom(m)]} : ${euros(m.montant)}` }));
+    ajout("text", { x: bx + w / 2, y: y(m.montant) - 6, "text-anchor": "middle", class: "valeur" }, Math.round(m.montant / 1000));
   });
-  // Mètre ruban : l'axe des mois, graduations comprises.
-  ajout("rect", { x: g, y: base + 4, width: zone, height: regle, fill: "#f2b705", rx: 2 });
+  // Mètre ruban : l'axe des mois, avec ses graduations. Les noms des mois sont sous le ruban, bien lisibles.
+  ajout("rect", { x: g, y: base + 6, width: zone, height: regle, class: "ruban", rx: 2 });
   mois.forEach((m, i) => {
     const x = g + i * larg;
-    for (let t = 0; t < 4; t++) ajout("line", { x1: x + (larg * t) / 4, x2: x + (larg * t) / 4, y1: base + 4, y2: base + 4 + (t === 0 ? 11 : 6), stroke: "#5c4300", "stroke-width": t === 0 ? 1.6 : 1 });
-    ajout("text", { x: x + larg / 2, y: base + 4 + regle - 7, "text-anchor": "middle", style: "fill:#3b2c00;font-weight:600" }, MOIS[+m.mois.slice(5) - 1].slice(0, 4) + ".");
+    for (let t = 0; t < 4; t++) ajout("line", { x1: x + (larg * t) / 4, x2: x + (larg * t) / 4, y1: base + 6, y2: base + 6 + (t === 0 ? 9 : 5), class: "graduation" });
+    ajout("text", { x: x + larg / 2, y: base + 6 + regle + 17, "text-anchor": "middle", class: "mois" }, MOIS_COURT[nom(m)]);
   });
-  ajout("line", { x1: g + zone, x2: g + zone, y1: base + 4, y2: base + 15, stroke: "#5c4300", "stroke-width": 1.6 });
+  ajout("line", { x1: g + zone, x2: g + zone, y1: base + 6, y2: base + 15, class: "graduation" });
   $("graphique").replaceChildren(svg);
 }
 

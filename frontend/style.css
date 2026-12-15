@@ -1,14 +1,14 @@
 :root {
-  --papier:#f4f5f2; --surface:#fff; --encre:#1f2d3a; --encre-2:#566574; --trait:#d9ddd8;
-  --ardoise:#2f4a63; --ardoise-fonce:#1f2d3a; --metre:#f2b705; --metre-texte:#5c4300;
-  --ok:#1f7a55; --alerte:#b8372a; --moyen:#a85f00;
-  --titre:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
-  --texte:"Public Sans","Segoe UI",system-ui,sans-serif;
+  --papier:#f0f0f0; --surface:#fff; --encre:#222221; --texte-corps:#3d3d3b; --encre-2:#6a6a66; --trait:#d6d6d6;
+  --ardoise:#4a4a47; --ardoise-fonce:#222221; --metre:#f26100; --metre-texte:#5a2300;
+  --ok:#1f7a55; --alerte:#b8372a; --moyen:#b84400;
+  --titre:"Raleway","Segoe UI",system-ui,sans-serif;
+  --texte:"Open Sans","Segoe UI",system-ui,sans-serif;
 }
 *,*::before,*::after { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
-body { margin:0; font:400 1rem/1.55 var(--texte); color:var(--encre); background:var(--papier); }
-h1,h2 { font-family:var(--titre); margin:0; }
+body { margin:0; font:400 1rem/1.55 var(--texte); color:var(--texte-corps); background:var(--papier); font-variant-numeric:lining-nums; }
+h1,h2 { font-family:var(--titre); margin:0; color:var(--encre); font-variant-numeric:lining-nums; }
 h1 { font-size:clamp(1.7rem,2.6vw,2.4rem); line-height:1.1; letter-spacing:-.015em; font-weight:700; }
 h2 { font-size:1.1rem; font-weight:700; margin-bottom:14px; }
 :focus-visible { outline:3px solid var(--metre); outline-offset:2px; }
@@ -16,16 +16,16 @@ h2 { font-size:1.1rem; font-weight:700; margin-bottom:14px; }
 .saut { position:absolute; left:-999px; } .saut:focus { left:12px; top:12px; z-index:20; background:var(--metre); color:var(--encre); padding:8px 12px; }
 
 .app { display:grid; grid-template-columns:240px minmax(0,1fr); min-height:100vh; }
-.rail { background:var(--ardoise-fonce); color:#e8edf1; padding:24px 18px; display:flex; flex-direction:column; gap:28px; position:sticky; top:0; height:100vh; }
+.rail { background:var(--ardoise-fonce); color:#f0f0f0; padding:24px 18px; display:flex; flex-direction:column; gap:28px; position:sticky; top:0; height:100vh; }
 .marque { display:flex; gap:12px; align-items:center; }
 .marque-logo { width:40px; height:40px; border-radius:8px; background:var(--metre); color:var(--ardoise-fonce); display:grid; place-items:center; font:700 1rem var(--titre); }
-.marque strong { display:block; font:700 1.02rem var(--titre); } .marque div span { font-size:.82rem; color:#aebbc6; }
+.marque strong { display:block; font:700 1.02rem var(--titre); } .marque div span { font-size:.82rem; color:#ababab; }
 .menu { display:grid; gap:4px; }
-.menu a { color:#e8edf1; text-decoration:none; padding:10px 12px; border-radius:6px; border-left:4px solid transparent; display:flex; justify-content:space-between; align-items:center; transition:background .15s; }
+.menu a { color:#f0f0f0; text-decoration:none; padding:10px 12px; border-radius:6px; border-left:4px solid transparent; display:flex; justify-content:space-between; align-items:center; transition:background .15s; }
 .menu a:hover { background:#ffffff14; }
 .menu a[aria-current="page"] { background:#ffffff1f; border-left-color:var(--metre); font-weight:600; }
 .compteur { background:var(--metre); color:var(--ardoise-fonce); border-radius:99px; font-size:.78rem; font-weight:600; padding:1px 9px; }
-.rail-pied { margin:auto 0 0; font-size:.8rem; color:#aebbc6; line-height:1.4; }
+.rail-pied { margin:auto 0 0; font-size:.8rem; color:#ababab; line-height:1.4; }
 
 main { padding:36px clamp(20px,4vw,52px) 56px; max-width:1180px; width:100%; min-width:0; }
 main:focus { outline:none; }
@@ -40,7 +40,7 @@ main:focus { outline:none; }
 
 .indicateurs { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); background:var(--surface); border:1px solid var(--trait); border-radius:8px; margin-bottom:22px; }
 .indic { padding:18px 20px; border-left:1px solid var(--trait); } .indic:first-child { border-left:0; }
-.indic-valeur { font:700 2rem/1.1 var(--titre); font-variant-numeric:tabular-nums; }
+.indic-valeur { color:var(--encre); font:700 2rem/1.1 var(--titre); font-variant-numeric:lining-nums tabular-nums; }
 .indic-nom { margin-top:4px; font-weight:500; } .indic-aide { margin-top:2px; color:var(--encre-2); font-size:.82rem; }
 
 .duo { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:22px; align-items:start; }
@@ -59,7 +59,7 @@ main:focus { outline:none; }
 .ligne { display:grid; grid-template-columns:1fr auto; gap:12px; padding:12px 16px; background:var(--surface); border:1px solid var(--trait); border-left:5px solid var(--moyen); margin-top:-1px; }
 .ligne.haute { border-left-color:var(--alerte); }
 .ligne .qui { font-weight:600; } .ligne .quoi { color:var(--encre-2); font-size:.9rem; }
-.ligne .delai { font:700 1.15rem var(--titre); font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+.ligne .delai { font:700 1.15rem var(--titre); font-variant-numeric:lining-nums tabular-nums; text-align:right; white-space:nowrap; }
 .ligne .delai small { display:block; font:400 .75rem var(--texte); color:var(--encre-2); }
 
 .tva { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:22px; align-items:start; }
@@ -68,9 +68,9 @@ select, input[type=number], input[type=search] { font:inherit; padding:10px 12px
 label.coche { display:flex; gap:8px; align-items:center; margin-top:6px; font-weight:400; }
 button { font:600 1rem var(--texte); background:var(--ardoise-fonce); color:#fff; border:0; border-radius:6px; padding:12px 18px; cursor:pointer; margin-top:10px; }
 button:hover { background:var(--ardoise); }
-.reponse .taux { font:700 3.2rem/1 var(--titre); font-variant-numeric:tabular-nums; }
+.reponse .taux { font:700 3.2rem/1 var(--titre); font-variant-numeric:lining-nums tabular-nums; }
 .pastille { display:inline-block; margin-left:12px; padding:3px 12px; border-radius:99px; font-size:.85rem; font-weight:600; vertical-align:middle; }
-.pastille.confirme { background:#dcefe5; color:#14513a; } .pastille.a_verifier { background:#fbe9c4; color:#6b3f00; }
+.pastille.confirme { background:#dcefe5; color:#14513a; } .pastille.a_verifier { background:#fde3d1; color:#7a2e00; }
 .citation { margin:16px 0; padding:4px 0 4px 14px; border-left:4px solid var(--metre); color:var(--encre-2); font-size:.9rem; }
 .reponse ul { margin:8px 0 0; padding-left:20px; }
 
@@ -82,16 +82,22 @@ button:hover { background:var(--ardoise); }
 .table-zone { max-height:62vh; overflow:auto; background:var(--surface); border:1px solid var(--trait); border-radius:8px; margin-top:10px; }
 table { border-collapse:collapse; width:100%; font-size:.9rem; }
 th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--trait); vertical-align:top; }
-th { position:sticky; top:0; background:#eceee9; font-weight:600; z-index:1; }
-.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+th { position:sticky; top:0; background:#e6e6e6; font-weight:600; z-index:1; }
+.num { text-align:right; font-variant-numeric:lining-nums tabular-nums; white-space:nowrap; }
 .statut::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; background:#9aa5af; }
 .statut--signe::before { background:var(--ok); } .statut--perdu::before { background:var(--alerte); }
 .statut--envoye::before, .statut--en_attente::before, .statut--relance::before, .statut--a_refaire::before { background:var(--metre); }
 details summary { cursor:pointer; color:var(--moyen); font-weight:500; } details ul { margin:6px 0 0; padding-left:18px; color:var(--encre-2); font-size:.82rem; }
 .ok-cell { color:var(--encre-2); }
 
-svg text { font:500 11px var(--texte); fill:var(--encre-2); }
-.barre { fill:var(--ardoise); transition:fill .15s; } .barre:hover { fill:#1f2d3a; }
+svg text { font:500 12px var(--texte); fill:var(--encre-2); }
+.grille { stroke:#e4e4e2; stroke-width:1; }
+.ruban { fill:var(--encre); }
+.graduation { stroke:#f0f0f0; stroke-width:1.2; }
+svg text.valeur { fill:var(--encre); font-weight:600; }
+svg text.mois { fill:var(--encre); font-weight:500; }
+.barre { fill:#6f6f6b; transition:fill .15s; } .barre:hover { fill:#222221; }
+.barre--pic { fill:var(--metre); } .barre--pic:hover { fill:#c44f00; }
 
 @media (max-width:860px) {
   .app { grid-template-columns:minmax(0,1fr); }

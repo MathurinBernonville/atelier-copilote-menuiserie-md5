@@ -10,3 +10,8 @@
 2. Le référentiel Excel fait-il foi face aux tableurs de Bruno (fournisseurs et prix différents) ?
 3. Les montants du suivi sont-ils HT ou TTC ?
 4. Statut « ok » : signé ?
+
+## Charte graphique
+- Couleurs et polices relevées sur le site public de l'entreprise (orange #F26100, anthracite #222221, gris #F0F0F0, texte #414B5A ; Raleway et Open Sans). Le groupe indique avoir l'accord officiel de l'entreprise.
+- Le logo officiel n'est pas repris : monogramme neutre « AM » en attendant le fichier fourni par l'entreprise.
+- L'application reste présentée comme une démo avec des données fictives.
