@@ -20,6 +20,7 @@
     <nav class="menu" aria-label="Navigation principale">
       <a href="#/tableau" data-lien="tableau">Tableau de bord</a>
       <a href="#/alertes" data-lien="alertes">Alertes <span class="compteur" id="nb-alertes" hidden></span></a>
+      <a href="#/predevis" data-lien="predevis">Pré-devis</a>
       <a href="#/tva" data-lien="tva">Question TVA</a>
       <a href="#/devis" data-lien="devis">Devis</a>
     </nav>
@@ -46,11 +47,36 @@
           <ul class="priorites" id="priorites"></ul>
         </div>
       </div>
+      <div class="panneau poses" id="panneau-poses" hidden>
+        <h2>Heures de pose : écart entre le prévu et le réel</h2>
+        <p class="poses-resume" id="poses-resume"></p>
+        <ul class="barres" id="poses-causes"></ul>
+        <p class="note">Par cause notée par l'équipe dans le planning, sur les poses terminées.</p>
+      </div>
     </section>
 
     <section class="vue" data-vue="alertes" aria-labelledby="titre-alertes" hidden>
       <h1 id="titre-alertes">Alertes</h1>
       <div id="zone-alertes"></div>
+    </section>
+
+    <section class="vue" data-vue="predevis" aria-labelledby="titre-predevis" hidden>
+      <h1 id="titre-predevis">Pré-devis à partir d'une note de chantier</h1>
+      <p class="intro">Choisissez une note de visite, ou collez la vôtre. Le copilote propose une fiche, dit ce qu'il n'a pas pu décider,
+        puis chiffre un brouillon. Rien ne part chez le client sans votre validation.</p>
+      <div class="predevis">
+        <form id="form-note" class="panneau">
+          <label for="note-choix">Note de visite</label>
+          <select id="note-choix"></select>
+          <label for="note-texte">Texte de la note</label>
+          <textarea id="note-texte" rows="9" spellcheck="false"></textarea>
+          <button type="submit">Analyser la note</button>
+        </form>
+        <div class="panneau" id="zone-fiche" aria-live="polite">
+          <p class="vide">La fiche proposée apparaît ici, avec les points à vérifier avant de chiffrer.</p>
+        </div>
+      </div>
+      <div class="panneau brouillon" id="zone-brouillon" hidden aria-live="polite"></div>
     </section>
 
     <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>
@@ -83,6 +109,14 @@
         <table>
           <thead><tr><th>Numéro</th><th>Date</th><th>Client</th><th>Ville</th><th class="num">Montant</th><th>Statut</th><th>Contrôle</th></tr></thead>
           <tbody id="corps-devis"></tbody>
+        </table>
+      </div>
+      <h2 class="sous-titre">Anciens devis en PDF</h2>
+      <p class="note" id="nb-anciens"></p>
+      <div class="table-zone table-zone--court">
+        <table>
+          <thead><tr><th>Numéro</th><th>Client</th><th class="num">Total HT</th><th class="num">TVA</th><th>Contrôle</th></tr></thead>
+          <tbody id="corps-anciens"></tbody>
         </table>
       </div>
     </section>

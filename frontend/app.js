@@ -3,15 +3,16 @@
 // définir window.API_URL avant de charger ce script.
 const API = window.API_URL || "";
 const STATUTS = { signe: "Signé", envoye: "Envoyé", en_attente: "En attente", relance: "Relancé",
-  a_refaire: "À refaire", perdu: "Perdu", inconnu: "Sans statut" };
+  a_refaire: "À refaire", perdu: "Perdu", a_chiffrer: "À chiffrer", inconnu: "Statut inconnu" };
 const A_SUIVRE = ["envoye", "en_attente", "relance", "a_refaire"];
-const VUES = { tableau: "Tableau de bord", alertes: "Alertes", tva: "Question TVA", devis: "Devis" };
+const VUES = { tableau: "Tableau de bord", alertes: "Alertes", predevis: "Pré-devis", tva: "Question TVA", devis: "Devis" };
 
 const nombre = new Intl.NumberFormat("fr-FR");
 const euros = n => n == null ? "n/c" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 const jours = n => `${n} jour${Math.abs(n) > 1 ? "s" : ""}`;
 const el = (tag, props = {}, ...enfants) => {
-  const e = Object.assign(document.createElement(tag), props);
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k.startsWith("data-")) e.setAttribute(k, v); else e[k] = v; }
   enfants.forEach(c => e.append(c));
   return e;
 };
@@ -22,6 +23,13 @@ async function get(chemin) {
   if (!r.ok) throw new Error(`${chemin} : erreur ${r.status}`);
   return r.json();
 }
+async function post(chemin, corps) {
+  const r = await fetch(API + chemin, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  if (!r.ok) throw new Error(`${chemin} : erreur ${r.status}`);
+  return r.json();
+}
+const virgule = n => String(n).replace(".", ",");
+const eurosPrecis = n => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(n);
 const echec = (zone, e) => zone.replaceChildren(el("p", { className: "note",
   textContent: `Impossible de charger ces données (${e.message}). Vérifiez que le serveur tourne, puis rechargez la page.` }));
 
@@ -66,7 +74,7 @@ function indicateurs(d) {
   const items = [
     [nombre.format(k.en_cours), "Devis en cours", `${k.total} devis suivis`],
     [k.taux_signature_pct == null ? "n/c" : String(k.taux_signature_pct).replace(".", ",") + " %", "Taux de signature", `${k.signes} signés, ${k.perdus} perdus`],
-    [nombre.format(k.statut_inconnu), "Devis sans statut", "À compléter, exclus du taux"],
+    [nombre.format(k.a_chiffrer), "Visites à chiffrer", "Visite faite, devis à faire"],
     [euros(ca), "Chiffre d'affaires prévisionnel", "HT ou TTC non précisé"],
   ];
   $("indicateurs").replaceChildren(...items.map(([v, n, a]) => el("div", { className: "indic" },
@@ -117,9 +125,11 @@ function graphique(mois) {
 
 function priorites(alertes) {
   const rang = { haute: 0, moyenne: 1 };
-  const liste = [...alertes.alertes].sort((a, b) => rang[a.gravite] - rang[b.gravite] || b.jours - a.jours).slice(0, 5);
+  const liste = [...alertes.alertes].sort((a, b) => rang[a.gravite] - rang[b.gravite] || (b.jours ?? 0) - (a.jours ?? 0)).slice(0, 5);
   $("priorites").replaceChildren(...liste.map(a => {
     const quoi = a.type === "devis_sans_reponse" ? `Devis sans réponse depuis ${jours(a.jours)}`
+      : a.type === "devis_sans_attestation" ? "5,5 % sans attestation de TVA réduite"
+      : a.type === "heures_pose_depassees" ? `Pose en dépassement : +${virgule(a.ecart_pct)} % d'heures`
       : a.type === "accord_expire" ? `Accord expiré depuis le ${new Date(a.date_fin).toLocaleDateString("fr-FR")}`
       : `Accord à échéance dans ${jours(a.jours)}`;
     return el("li", { className: a.gravite }, el("span", { className: "qui", textContent: a.client ? `${a.cible}, ${a.client}` : a.cible }),
@@ -134,13 +144,21 @@ function vueAlertes(alertes) {
   if (!alertes.total) { zone.replaceChildren(el("p", { className: "vide", textContent: "Aucune alerte. Les accords et les devis sont à jour." })); return; }
   const groupe = (titre, sous, items, ligne) => items.length ? el("div", { className: "groupe" },
     el("h2", {}, titre, el("small", { textContent: sous })), el("ul", { className: "liste" }, ...items.map(ligne))) : "";
-  const accords = alertes.alertes.filter(a => a.type !== "devis_sans_reponse").sort((a, b) => a.jours - b.jours);
+  const accords = alertes.alertes.filter(a => a.type.startsWith("accord")).sort((a, b) => a.jours - b.jours);
   const devis = alertes.alertes.filter(a => a.type === "devis_sans_reponse").sort((a, b) => b.jours - a.jours);
+  const attest = alertes.alertes.filter(a => a.type === "devis_sans_attestation");
+  const poses = alertes.alertes.filter(a => a.type === "heures_pose_depassees").sort((a, b) => b.ecart_pct - a.ecart_pct);
   zone.replaceChildren(
     groupe("Accords fournisseurs", `${accords.length} à surveiller`, accords, a => el("li", { className: "ligne " + a.gravite },
       el("div", {}, el("div", { className: "qui", textContent: a.cible }),
         el("div", { className: "quoi", textContent: a.type === "accord_expire" ? `Expiré le ${new Date(a.date_fin).toLocaleDateString("fr-FR")} : plus de remise` : `Se termine le ${new Date(a.date_fin).toLocaleDateString("fr-FR")}` })),
       el("div", { className: "delai" }, a.type === "accord_expire" ? "Expiré" : jours(a.jours)))),
+    groupe("Devis à 5,5 % sans attestation", "anciens devis PDF", attest, a => el("li", { className: "ligne " + a.gravite },
+      el("div", {}, el("div", { className: "qui", textContent: a.client || "Client inconnu" }), el("div", { className: "quoi", textContent: `Devis ${a.cible} : le taux n'est pas justifiable en cas de contrôle` })),
+      el("div", { className: "delai", textContent: "5,5 %" }))),
+    groupe("Poses plus longues que prévu", "ouvrages à plus de 10 % d'écart", poses, a => el("li", { className: "ligne " + a.gravite },
+      el("div", {}, el("div", { className: "qui", textContent: a.cible }), el("div", { className: "quoi", textContent: a.message.split(" : ")[1] })),
+      el("div", { className: "delai" }, "+" + virgule(a.ecart_pct) + " %", el("small", { textContent: "d'heures" })))),
     groupe("Devis sans réponse", "plus de 10 jours, les plus anciens d'abord", devis, a => el("li", { className: "ligne " + a.gravite },
       el("div", {}, el("div", { className: "qui", textContent: a.client || "Client inconnu" }), el("div", { className: "quoi", textContent: `Devis ${a.cible}` })),
       el("div", { className: "delai" }, String(a.jours), el("small", { textContent: "jours" })))));
@@ -174,7 +192,7 @@ function vueTva(produits) {
 /* ---------- Devis ---------- */
 const FILTRES = [["tous", "Tous", () => true], ["suivre", "À suivre", d => A_SUIVRE.includes(d.statut)],
   ["signe", "Signés", d => d.statut === "signe"], ["perdu", "Perdus", d => d.statut === "perdu"],
-  ["inconnu", "Sans statut", d => d.statut === "inconnu"]];
+  ["chiffrer", "À chiffrer", d => d.statut === "a_chiffrer"]];
 function vueDevis(tous) {
   let filtre = "tous";
   const corps = $("corps-devis"), zoneFiltres = $("filtres"), champ = $("recherche");
@@ -201,13 +219,131 @@ function vueDevis(tous) {
   afficher();
 }
 
+/* ---------- Heures de pose ---------- */
+function vuePoses(e) {
+  $("panneau-poses").hidden = false;
+  $("poses-resume").textContent = `${e.poses_terminees} poses terminées : ${nombre.format(e.h_reelles)} h réelles pour ${nombre.format(e.h_prevues)} h prévues, soit ${e.ecart_pct > 0 ? "+" : ""}${virgule(e.ecart_pct)} %. ${e.poses_en_depassement} poses ont dépassé leur temps.`;
+  const max = Math.max(...e.par_cause.map(c => Math.abs(c.ecart_pct)), 1);
+  $("poses-causes").replaceChildren(...e.par_cause.map(c => el("li", {},
+    el("span", { className: "barres-nom", textContent: c.cause }),
+    el("span", { className: "barres-piste", ariaHidden: "true" }, el("span", { className: "barres-valeur", style: `width:${Math.max(2, 100 * Math.abs(c.ecart_pct) / max)}%` })),
+    el("span", { className: "barres-chiffre", textContent: `${c.ecart_pct > 0 ? "+" : ""}${virgule(c.ecart_pct)} %` }),
+    el("span", { className: "barres-aide", textContent: `${c.poses} poses` }))));
+}
+
+/* ---------- Anciens devis ---------- */
+function vueAnciens(liste) {
+  $("nb-anciens").textContent = `${liste.length} devis PDF lus et recalculés. Les contrôles sont arithmétiques ou documentaires.`;
+  $("corps-anciens").replaceChildren(...liste.map(d => el("tr", {},
+    el("td", { textContent: d.numero }), el("td", { textContent: d.client }),
+    el("td", { className: "num", textContent: eurosPrecis(d.total_ht) }),
+    el("td", { className: "num", textContent: d.taux_tva == null ? "n/c" : virgule(d.taux_tva) + " %" }),
+    d.anomalies.length ? el("td", {}, el("details", {}, el("summary", { textContent: `${d.anomalies.length} à vérifier` }),
+      el("ul", {}, ...d.anomalies.map(t => el("li", { textContent: t }))))) : el("td", { className: "ok-cell", textContent: "Aucun" }))));
+}
+
+/* ---------- Pré-devis ---------- */
+const NIVEAUX = { exact: "Correspondance exacte", approchante: "À confirmer", hors_referentiel: "Hors référentiel" };
+const GRAVITES = { bloquant: "À traiter avant envoi", a_confirmer: "À confirmer", info: "Pour information" };
+function vuePredevis(notes) {
+  const choix = $("note-choix"), texte = $("note-texte"), zoneFiche = $("zone-fiche"), brouillon = $("zone-brouillon");
+  choix.replaceChildren(...notes.map(n => el("option", { value: n.id, textContent: `${n.id.replace("note_", "Note ")} : ${n.apercu}` })));
+  const charger = async () => {
+    try { texte.value = (await get("/notes/" + choix.value)).texte; } catch (e) { texte.value = ""; }
+    zoneFiche.replaceChildren(el("p", { className: "vide", textContent: "Lancez l'analyse pour voir la fiche proposée." }));
+    brouillon.hidden = true;
+  };
+  choix.addEventListener("change", charger);
+  charger();
+
+  $("form-note").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    brouillon.hidden = true;
+    try { afficherFiche(await post("/pre-devis/extraire", { texte: texte.value })); }
+    catch (e) { echec(zoneFiche, e); }
+  });
+
+  function afficherFiche(x) {
+    const f = x.fiche;
+    const points = ["bloquant", "a_confirmer", "info"].map(g => {
+      const l = x.points_a_verifier.filter(p => p.gravite === g);
+      return l.length ? el("div", { className: "points points--" + g }, el("h3", { textContent: GRAVITES[g] }),
+        el("ul", {}, ...l.map(p => el("li", { textContent: p.message })))) : "";
+    });
+    const infos = x.informations.length ? el("div", { className: "points points--info" }, el("h3", { textContent: "Ce que dit la note" }),
+      el("ul", {}, ...x.informations.map(t => el("li", { textContent: t })))) : "";
+    if (!f) {
+      zoneFiche.replaceChildren(el("h2", { textContent: "Aucun ouvrage à chiffrer" }), ...points, infos); return;
+    }
+    const age = el("input", { id: "f-age", type: "number", min: 0, step: 1, value: f.age_logement_ans ?? "", placeholder: "Inconnu" });
+    const coche = (id, nom, v) => el("label", { className: "coche" }, el("input", { id, type: "checkbox", checked: v }), nom);
+    const lignes = x.lignes_extraites.map((l, i) => el("tr", { className: l.produit ? "" : "ligne-exclue" },
+      el("td", {}, l.produit ? el("input", { type: "number", min: 0, max: 500, value: l.quantite, className: "qte", "data-produit": l.produit, ariaLabel: `Quantité : ${l.designation}` })
+        : el("span", { textContent: l.quantite })),
+      el("td", {}, el("strong", { textContent: l.designation }), el("div", { className: "source", textContent: `Note : « ${l.texte} »` })),
+      el("td", {}, el("span", { className: "niveau niveau--" + (l.niveau === "exact" && l.alertes.length ? "approchante" : l.niveau), textContent: l.niveau === "exact" && l.alertes.length ? "Exacte, à confirmer" : NIVEAUX[l.niveau] }))));
+    const aller = el("button", { type: "button", textContent: "Chiffrer le brouillon" });
+    aller.addEventListener("click", async () => {
+      const produits = {};
+      zoneFiche.querySelectorAll(".qte").forEach(i => { const q = parseInt(i.value, 10) || 0; if (q > 0) produits[i.dataset.produit] = q; });
+      if (!Object.keys(produits).length) { brouillon.hidden = false; brouillon.replaceChildren(el("p", { className: "vide", textContent: "Aucune quantité à chiffrer. Saisissez au moins une quantité." })); return; }
+      const body = { client: f.client, age_logement_ans: age.value === "" ? null : Number(age.value), local_pro: false,
+        depose_totale: $("f-depose").checked, etage_sans_ascenseur: $("f-etage").checked, hyper_centre: $("f-centre").checked,
+        lignes: Object.entries(produits).map(([produit, quantite]) => ({ produit, quantite })) };
+      try { afficherBrouillon(await post("/pre-devis/chiffrer", body), x); } catch (e) { echec(brouillon, e); brouillon.hidden = false; }
+    });
+    zoneFiche.replaceChildren(
+      el("h2", { textContent: `Fiche proposée pour ${f.client || "client à préciser"}` }),
+      el("div", { className: "table-zone table-zone--court" }, el("table", {},
+        el("thead", {}, el("tr", {}, el("th", { className: "num", textContent: "Qté" }), el("th", { textContent: "Ouvrage" }), el("th", { textContent: "Correspondance" }))),
+        el("tbody", {}, ...lignes))),
+      el("div", { className: "reglages" },
+        el("div", {}, el("label", { htmlFor: "f-age", textContent: "Âge du logement, en années" }), age),
+        el("div", { className: "cases" }, coche("f-depose", "Dépose totale (+25 % de temps de pose)", f.depose_totale),
+          coche("f-etage", "Étage sans ascenseur (+15 %)", f.etage_sans_ascenseur), coche("f-centre", "Hyper-centre (+10 %)", f.hyper_centre))),
+      ...points, infos, aller);
+    zoneFiche.dataset.budget = x.budget_max ?? "";
+  }
+
+  function afficherBrouillon(r, x) {
+    brouillon.hidden = false;
+    const budget = x.budget_max;
+    const reste = x.ouvrages_non_chiffres ? " Des ouvrages non chiffrés s'y ajouteront." : "";
+    const lignes = r.lignes.map(l => el("tr", {},
+      el("td", { className: "num", textContent: l.quantite }), el("td", { textContent: l.designation }),
+      el("td", { className: "num", textContent: eurosPrecis(l.fourniture_ht) }),
+      el("td", { className: "num", textContent: `${virgule(l.heures_pose)} h, ${eurosPrecis(l.pose_ht)}` }),
+      el("td", { className: "num" }, `${virgule(l.taux_tva_pct)} %`, l.tva_a_verifier ? el("span", { className: "niveau niveau--approchante", textContent: "À vérifier" }) : "")));
+    brouillon.replaceChildren(
+      el("div", { className: "bandeau" }, el("strong", { textContent: "Brouillon à valider par Bruno." }), " Rien n'est envoyé au client."),
+      el("h2", { textContent: "Chiffrage du brouillon" }),
+      el("div", { className: "table-zone table-zone--court" }, el("table", {},
+        el("thead", {}, el("tr", {}, el("th", { className: "num", textContent: "Qté" }), el("th", { textContent: "Ouvrage" }), el("th", { className: "num", textContent: "Fourniture HT" }), el("th", { className: "num", textContent: "Pose HT" }), el("th", { className: "num", textContent: "TVA" }))),
+        el("tbody", {}, ...lignes))),
+      el("dl", { className: "totaux" },
+        el("div", {}, el("dt", { textContent: "Total HT" }), el("dd", { textContent: eurosPrecis(r.total_ht) })),
+        el("div", {}, el("dt", { textContent: "TVA" }), el("dd", { textContent: eurosPrecis(r.total_tva) })),
+        el("div", { className: "ttc" }, el("dt", { textContent: "Total TTC" }), el("dd", { textContent: eurosPrecis(r.total_ttc) }))),
+      ...(budget ? [el("p", { className: "budget " + (r.total_ttc > budget ? "depasse" : x.ouvrages_non_chiffres ? "reserve" : "respecte"), textContent:
+        (r.total_ttc > budget ? `Le total TTC dépasse de ${eurosPrecis(r.total_ttc - budget)} le budget annoncé de ${eurosPrecis(budget)}.`
+          : `Le total TTC reste sous le budget annoncé de ${eurosPrecis(budget)}.`) + reste })] : []),
+      ...(r.avertissements.length ? [el("h3", { textContent: "À vérifier avant d'annoncer ce prix" }), el("ul", {}, ...r.avertissements.map(t => el("li", { textContent: t })))] : []),
+      ...(r.mentions_obligatoires.length ? [el("h3", { textContent: "Mentions à faire figurer sur le devis" }), el("ul", {}, ...r.mentions_obligatoires.map(t => el("li", { textContent: t })))] : []),
+      el("h3", { textContent: "Hypothèses du calcul, à valider" }), el("ul", {}, ...r.hypotheses.map(t => el("li", { textContent: t }))));
+    brouillon.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
 /* ---------- Démarrage ---------- */
 route();
-Promise.allSettled([get("/dashboard"), get("/alertes"), get("/produits"), get("/devis?limit=500")]).then(([d, a, p, dv]) => {
+Promise.allSettled([get("/dashboard"), get("/alertes"), get("/produits"), get("/devis?limit=500"), get("/planning/ecarts"), get("/devis-anciens"), get("/notes")]).then(([d, a, p, dv, pl, an, nt]) => {
   if (d.status === "fulfilled") { indicateurs(d.value); graphique(d.value.ca_previsionnel_par_mois); $("avertissement").textContent = d.value.avertissement; }
   else { echec($("indicateurs"), d.reason); $("titre-tableau").textContent = "Tableau de bord indisponible"; }
   if (a.status === "fulfilled") { accueil(a.value); priorites(a.value); vueAlertes(a.value); }
   else { echec($("zone-alertes"), a.reason); echec($("priorites"), a.reason); }
   if (p.status === "fulfilled") vueTva(p.value); else echec($("reponse-tva"), p.reason);
   if (dv.status === "fulfilled") vueDevis(dv.value); else echec($("corps-devis"), dv.reason);
+  if (pl.status === "fulfilled") vuePoses(pl.value);
+  if (an.status === "fulfilled") vueAnciens(an.value); else echec($("corps-anciens"), an.reason);
+  if (nt.status === "fulfilled") vuePredevis(nt.value); else echec($("zone-fiche"), nt.reason);
 });

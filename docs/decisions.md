@@ -10,6 +10,20 @@
 2. Le référentiel Excel fait-il foi face aux tableurs de Bruno (fournisseurs et prix différents) ?
 3. Les montants du suivi sont-ils HT ou TTC ?
 4. Statut « ok » : signé ?
+5. Anciens devis : facturés aux tarifs perso de Bruno (onglet « tarifs perso »), écart de -30 % à +62 % avec le référentiel. Qui fait foi pour le prix de vente ?
+6. Poses : 42 des 92 poses terminées dépassent leur temps, +10,7 % d'heures au total, +20,8 % quand le client est absent. Faut-il intégrer cette cause aux temps de pose du chiffrage ?
+7. Local commercial dans un immeuble (SCI Tilleuls) : une fiche par régime de TVA, ou plusieurs régimes dans une même fiche ?
+
+## Décidé lors de l'intégration des nouvelles données
+- Notes de chantier -> fiche par règles, sans LLM pour l'instant. `extraire()` renvoie une structure fixe : un extracteur LLM pourra la produire à son tour sans toucher au chiffrage.
+- Un ouvrage absent du référentiel (fenêtre cintrée, volet battant bois) n'est jamais chiffré à un prix approchant : il est listé « à traiter avant envoi ».
+- Substitutions signalées « à confirmer » : fenêtre alu 1 vantail chiffrée comme 2 vantaux, essence de bois (chêne retenu), « PE » lu comme porte d'entrée.
+- La dépose totale (+25 % de temps de pose) est retenue quand la note le dit, avec case décochable dans l'écran Pré-devis. L'accès étroit n'entraîne pas la majoration d'accès : décision de Bruno.
+- Sw relevé sur le devis exemple pour deux produits (0,45 et 0,40), dans un fichier séparé et avec sa source.
+- Hors périmètre pour l'instant : les 6 factures scannées (OCR), le rapprochement compta / devis signés.
+
+## Précisé par le groupe
+- Statut vide dans le suivi de Bruno : visite faite, devis pas encore fait. Affiché comme « À chiffrer ».
 
 ## Charte graphique
 - Couleurs et polices relevées sur le site public de l'entreprise (orange #F26100, anthracite #222221, gris #F0F0F0, texte #414B5A ; Raleway et Open Sans). Le groupe indique avoir l'accord officiel de l'entreprise.

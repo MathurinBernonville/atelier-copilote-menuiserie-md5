@@ -56,12 +56,18 @@ def decider_tva(produit: dict, age_logement_ans: float | None, local_pro: bool =
     if val is None:
         manque.append("performance thermique absente du référentiel")
     if ok:
-        if fam == "fenetre":
+        sw = produit.get("sw")
+        if fam == "fenetre" and sw is None:
             manque.append("Sw >= 0,3 exigé par la règle mais absent du référentiel")
         nom = "Delta R" if fam == "volet" else "Uw"
-        return Decision(5.5, code,
-                        f"{nom} = {val} {sens} {seuil} : éligible RGE, TVA réduite à 5,5 %.",
-                        manque, src(code))
+        detail = f"{nom} = {val} {sens} {seuil}"
+        if fam == "fenetre" and sw is not None:
+            if sw < 0.3:
+                return Decision(10.0, "TVA-RENO-STD-05",
+                                f"{detail} mais Sw = {sw} < 0,3 : critère RGE non atteint, TVA rénovation à 10 %.",
+                                manque, src("TVA-RENO-STD-05"))
+            detail += f" et Sw = {sw} >= 0,3 ({produit.get('source_sw') or 'source non précisée'})"
+        return Decision(5.5, code, f"{detail} : éligible RGE, TVA réduite à 5,5 %.", manque, src(code))
     return Decision(10.0, "TVA-RENO-STD-05",
                     f"Critère RGE non atteint (valeur {val}, seuil {sens} {seuil}) : TVA rénovation à 10 %.",
                     manque, src("TVA-RENO-STD-05"))

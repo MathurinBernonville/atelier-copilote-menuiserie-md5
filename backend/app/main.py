@@ -1,14 +1,17 @@
+import json
+import re
 from datetime import date, timedelta
 
 from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import chiffrage, config, db, rules
+from . import chiffrage, config, db, extraction, rules
 from etl.clean_devis import STATUTS_EN_COURS
 
 app = FastAPI(title="Atelier copilote Menuiserie MD5", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 def aujourdhui() -> date:
@@ -38,11 +41,12 @@ def dashboard():
     en_cours = ",".join(f"'{s}'" for s in STATUTS_EN_COURS)
     kpi = q(f"""SELECT COUNT(*) total,
         SUM(statut IN ({en_cours})) en_cours,
-        SUM(statut='signe') signes, SUM(statut='perdu') perdus, SUM(statut='inconnu') statut_inconnu
+        SUM(statut='signe') signes, SUM(statut='perdu') perdus, SUM(statut='a_chiffrer') a_chiffrer,
+        SUM(statut='inconnu') statut_inconnu
         FROM devis""")[0]
     decides = (kpi["signes"] or 0) + (kpi["perdus"] or 0)
     kpi["taux_signature_pct"] = round(100 * kpi["signes"] / decides, 1) if decides else None
-    kpi["note_taux"] = "signés / (signés + perdus) ; les devis sans statut sont exclus"
+    kpi["note_taux"] = "signés / (signés + perdus) ; les visites à chiffrer sont exclues"
     mois = q(f"""SELECT substr(date,1,7) mois, SUM(montant) montant FROM devis
         WHERE statut IN ('signe',{en_cours}) AND date IS NOT NULL GROUP BY 1 ORDER BY 1""")
     return {"kpi": kpi, "ca_previsionnel_par_mois": mois,
@@ -74,7 +78,91 @@ def alertes():
         if age > 10:
             out.append({"type": "devis_sans_reponse", "gravite": "moyenne", "cible": d["id"],
                         "client": d["client"], "jours": age, "message": f"Devis {d['id']} ({d['client']}) sans réponse depuis {age} jours."})
+    for d in q("SELECT numero, client, taux_tva, attestation FROM anciens_devis"):
+        if d["taux_tva"] == 5.5 and d["attestation"] == 0:
+            out.append({"type": "devis_sans_attestation", "gravite": "haute", "cible": d["numero"], "client": d["client"],
+                        "message": f"Devis {d['numero']} ({d['client']}) à 5,5 % sans attestation de TVA réduite."})
+    for o in ecarts_planning()["par_ouvrage"]:
+        if o["ecart_pct"] > 10:
+            ec = str(o["ecart_pct"]).replace(".", ",")
+            out.append({"type": "heures_pose_depassees", "gravite": "moyenne", "cible": o["ouvrage"],
+                        "ecart_pct": o["ecart_pct"], "poses": o["poses"],
+                        "message": f"{o['ouvrage']} : {o['h_reelles']:g} h réelles pour {o['h_prevues']:g} h prévues "
+                                   f"(+{ec} % sur {o['poses']} poses)."})
     return {"date_reference": t.isoformat(), "total": len(out), "alertes": out}
+
+
+def ecarts_planning():
+    """Heures prévues et réelles des poses terminées, par ouvrage et par cause notée."""
+    faites = q("SELECT * FROM planning WHERE h_reelles IS NOT NULL")
+
+    def agreger(cle):
+        g = {}
+        for p in faites:
+            x = g.setdefault(p[cle] or "Sans note", {"poses": 0, "h_prevues": 0, "h_reelles": 0, "en_depassement": 0})
+            x["poses"] += 1
+            x["h_prevues"] += p["h_prevues"]
+            x["h_reelles"] += p["h_reelles"]
+            x["en_depassement"] += p["h_reelles"] > p["h_prevues"]
+        return sorted(({"ouvrage" if cle == "ouvrage" else "cause": k, **v,
+                        "ecart_pct": round(100 * (v["h_reelles"] - v["h_prevues"]) / v["h_prevues"], 1)}
+                       for k, v in g.items()), key=lambda x: -x["ecart_pct"])
+
+    prev, reel = sum(p["h_prevues"] for p in faites), sum(p["h_reelles"] for p in faites)
+    return {"poses_terminees": len(faites), "poses_a_venir": q("SELECT COUNT(*) n FROM planning WHERE h_reelles IS NULL")[0]["n"],
+            "poses_en_depassement": sum(p["h_reelles"] > p["h_prevues"] for p in faites),
+            "h_prevues": prev, "h_reelles": reel, "ecart_pct": round(100 * (reel - prev) / prev, 1) if prev else None,
+            "par_ouvrage": agreger("ouvrage"), "par_cause": agreger("note")}
+
+
+@app.get("/planning/ecarts")
+def planning_ecarts():
+    return ecarts_planning()
+
+
+@app.get("/devis-anciens")
+def devis_anciens():
+    out = q("SELECT * FROM anciens_devis ORDER BY numero")
+    for d in out:
+        d["lignes"] = json.loads(d["lignes"])
+        d["anomalies"] = d["anomalies"].split("; ") if d["anomalies"] else []
+    return out
+
+
+NOTES = config.RAW / "notes"
+
+
+@app.get("/notes")
+def liste_notes():
+    out = []
+    for f in sorted(NOTES.glob("*.txt")):
+        lignes = [l for l in f.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("[")]
+        out.append({"id": f.stem, "apercu": lignes[0] if lignes else "", "nb_lignes": len(lignes)})
+    return out
+
+
+@app.get("/notes/{note_id}")
+def une_note(note_id: str):
+    f = NOTES / f"{note_id}.txt"
+    if not re.fullmatch(r"[\w-]+", note_id) or not f.exists():
+        raise HTTPException(404, f"Note inconnue: {note_id}")
+    return {"id": note_id, "texte": f.read_text(encoding="utf-8")}
+
+
+class NoteChantier(BaseModel):
+    texte: str = Field(min_length=3, max_length=5000)
+
+
+@app.post("/pre-devis/extraire")
+def extraire_note(note: NoteChantier, mode: str = "regles"):
+    """Transforme une note de chantier en brouillon de fiche. Rien n'est chiffré ici, rien n'est validé."""
+    if mode != "regles":
+        raise HTTPException(501, "Seul l'extracteur par règles est branché. Un extracteur LLM peut le remplacer "
+                                 "(même structure de sortie, voir app/extraction.py).")
+    produits = {p["ref"]: p for p in q("SELECT * FROM produits")}
+    clients = [r["client"] for r in q("SELECT client FROM devis WHERE client IS NOT NULL UNION "
+                                      "SELECT client FROM planning WHERE client IS NOT NULL")]
+    return extraction.extraire(note.texte, produits, clients, aujourdhui())
 
 
 @app.get("/referentiel/tva")
