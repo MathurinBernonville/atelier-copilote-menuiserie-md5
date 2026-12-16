@@ -131,6 +131,33 @@ input.qte { width:72px; padding:6px 8px; text-align:right; }
 .barres-piste { background:#e6e6e6; height:12px; border-radius:2px; overflow:hidden; display:block; }
 .barres-valeur { display:block; height:100%; background:#6f6f6b; } .barres li:first-child .barres-valeur { background:var(--metre); }
 .barres-chiffre { font-weight:600; text-align:right; font-variant-numeric:lining-nums tabular-nums; } .barres-aide { color:var(--encre-2); font-size:.8rem; }
+.conversation { margin-bottom:8px; }
+.exemples { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.exemples button { margin:0; background:#fff; color:var(--encre); border:1px solid #b9c1c9; padding:6px 12px; font-weight:500; font-size:.85rem; }
+.exemples button:hover { background:#f0f0f0; }
+.fil { position:relative; list-style:none; margin:0; padding:0; display:grid; gap:12px; max-height:65vh; overflow:auto; }
+.fil:not(:empty) { margin-bottom:14px; }
+.bulle { padding:12px 16px; border-radius:10px; }
+.bulle--moi { justify-self:end; max-width:80%; background:var(--ardoise-fonce); color:#fff; }
+.bulle--copilote { background:#f7f7f6; border:1px solid var(--trait); }
+.bulle[aria-busy="true"] { color:var(--encre-2); font-style:italic; }
+.question-saisie { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; }
+.question-saisie button { margin-top:0; }
+.question-saisie button:disabled { opacity:.6; cursor:wait; }
+input[type=text] { font:inherit; padding:10px 12px; border:1px solid #b9c1c9; border-radius:6px; background:#fff; color:var(--encre); width:100%; }
+.ligne-reponse { padding:12px 0; border-top:1px solid var(--trait); }
+.ligne-reponse:first-child { border-top:0; padding-top:0; }
+.ligne-reponse p { margin:6px 0; }
+.ligne-reponse-tete { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:6px 12px; }
+.taux-ligne { font:700 1.6rem var(--titre); font-variant-numeric:lining-nums tabular-nums; color:var(--encre); }
+.controle { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.82rem; font-weight:600; }
+.controle--match { background:#dcefe5; color:#14513a; } .controle--mismatch { background:#f3d3cf; color:#7d1f15; }
+.controle--missing { background:#e6e6e6; color:var(--encre); }
+.chemin { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:.8rem; }
+.chemin .noeud { background:#e6e6e6; color:var(--encre); padding:2px 8px; border-radius:4px; }
+.chemin .fleche { color:var(--encre-2); }
+.texte-reponse { margin:0; white-space:pre-line; }
+.ligne-reponse .citation { margin:8px 0; }
 @media (max-width:860px) {
   .predevis, .reglages { grid-template-columns:1fr; } .barres li { grid-template-columns:90px minmax(0,1fr) 56px; } .barres-aide { display:none; }
   .app { grid-template-columns:minmax(0,1fr); }

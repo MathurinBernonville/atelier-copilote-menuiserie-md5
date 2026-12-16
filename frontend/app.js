@@ -189,6 +189,100 @@ function vueTva(produits) {
   });
 }
 
+/* ---------- Question au référentiel ---------- */
+const EXAMPLE_QUESTIONS = ["Mme Chauvin, j'ai mis 20 %, c'est bon ?", "la baie des gaudain c'est à combien de tva",
+  "fenêtres PVC dans une maison construite en 1975"];
+const VAT_CHECKS = { match: "✅ Conforme au devis", mismatch: "⚠️ Écart : le devis annonce", missing: "TVA absente du devis" };
+const ITEM_STATUSES = { confirmed: ["confirme", "Confirmé"], to_check: ["a_verifier", "À vérifier"] };
+const UNDERSTANDING_NOTES = { llm: "Question comprise par le LLM, taux calculés par les règles du référentiel.",
+  rules: "Question comprise par les règles, sans LLM." };
+const formatRate = n => virgule(n) + " %";
+
+function renderVatCheck(item) {
+  const label = item.vat_check === "mismatch" ? `${VAT_CHECKS.mismatch} ${formatRate(item.announced_vat_pct)}` : VAT_CHECKS[item.vat_check];
+  return el("span", { className: "controle controle--" + item.vat_check, textContent: label });
+}
+
+function renderPath(path) {
+  const nodes = path.flatMap((node, i) => [...(i ? [el("span", { className: "fleche", ariaHidden: "true", textContent: "→" })] : []),
+    el("span", { className: "noeud", textContent: node })]);
+  return el("p", { className: "chemin" }, el("span", { className: "sr", textContent: "Chemin suivi dans le graphe : " }), ...nodes);
+}
+
+function renderAnswerItem(item) {
+  const [statusClass, statusLabel] = ITEM_STATUSES[item.status];
+  return el("article", { className: "ligne-reponse" },
+    item.quote_id ? el("p", { className: "source" }, `Devis ${item.quote_id} · ${item.client} · `,
+      el("span", { className: "statut statut--" + item.quote_status, textContent: STATUTS[item.quote_status] })) : "",
+    el("div", { className: "ligne-reponse-tete" },
+      el("strong", { textContent: item.product_label }),
+      el("span", {}, el("span", { className: "taux-ligne", textContent: formatRate(item.vat_rate_pct) }),
+        el("span", { className: "pastille " + statusClass, textContent: statusLabel }))),
+    item.vat_check ? renderVatCheck(item) : "",
+    el("p", { textContent: item.explanation }),
+    renderPath(item.path),
+    el("p", { className: "citation", textContent: `Règle ${item.rule}. Source : ${item.rule_source}` }),
+    item.to_check.length ? el("details", {}, el("summary", { textContent: `À vérifier (${item.to_check.length})` }),
+      el("ul", {}, ...item.to_check.map(t => el("li", { textContent: t })))) : "");
+}
+
+function renderOutOfCatalogue(item) {
+  return el("article", { className: "ligne-reponse" },
+    el("div", { className: "ligne-reponse-tete" }, el("strong", { textContent: item.label }),
+      el("span", { className: "niveau niveau--hors_referentiel", textContent: "Hors référentiel" })),
+    el("p", { className: "source", textContent: `${item.quote_id ? `Devis ${item.quote_id}. ` : ""}${item.reason} Aucun taux proposé.` }));
+}
+
+function renderSkippedQuotes(quotes) {
+  const list = quotes.map(q => `${q.quote_id} (${STATUTS[q.status]}, ${q.announced_vat_pct == null ? "TVA non renseignée" : formatRate(q.announced_vat_pct)})`);
+  return el("p", { className: "note", textContent: `Devis non retenus, la TVA annoncée est différente : ${list.join(", ")}.` });
+}
+
+function renderAnswer(answer) {
+  const hasLines = answer.items.length || answer.out_of_catalogue.length;
+  const parts = !answer.understood || !hasLines
+    ? [el("p", { className: "texte-reponse", textContent: answer.answer })]
+    : [...answer.items.map(renderAnswerItem), ...answer.out_of_catalogue.map(renderOutOfCatalogue),
+      ...(answer.skipped_quotes.length ? [renderSkippedQuotes(answer.skipped_quotes)] : []),
+      ...answer.notes.map(n => el("p", { className: "note", textContent: n }))];
+  return el("div", {}, ...parts, el("p", { className: "note", textContent: UNDERSTANDING_NOTES[answer.understanding] }));
+}
+
+function setupQuestionThread() {
+  const thread = $("fil-question"), form = $("form-question"), input = $("question-texte"), button = form.querySelector("button");
+  const ask = async question => {
+    const asked = el("li", { className: "bulle bulle--moi", textContent: question });
+    thread.append(asked);
+    const reply = el("li", { className: "bulle bulle--copilote", textContent: "Je cherche dans le référentiel…" });
+    reply.setAttribute("aria-busy", "true");
+    thread.append(reply);
+    thread.scrollTop = asked.offsetTop;
+    button.disabled = true;
+    try {
+      reply.replaceChildren(renderAnswer(await post("/knowledge/question", { question })));
+    } catch (e) {
+      reply.replaceChildren(el("p", { className: "note", textContent: `Pas de réponse (${e.message}). Vérifiez que le serveur tourne, puis reposez la question.` }));
+    } finally {
+      reply.removeAttribute("aria-busy");
+      thread.scrollTop = asked.offsetTop;
+      button.disabled = false;
+      input.focus();
+    }
+  };
+  form.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const question = input.value.trim();
+    if (question.length < 3) return;
+    input.value = "";
+    ask(question);
+  });
+  $("exemples-question").replaceChildren(...EXAMPLE_QUESTIONS.map(q => {
+    const b = el("button", { type: "button", textContent: q });
+    b.addEventListener("click", () => ask(q));
+    return b;
+  }));
+}
+
 /* ---------- Devis ---------- */
 const FILTRES = [["tous", "Tous", () => true], ["suivre", "À suivre", d => A_SUIVRE.includes(d.statut)],
   ["signe", "Signés", d => d.statut === "signe"], ["perdu", "Perdus", d => d.statut === "perdu"],
@@ -336,6 +430,7 @@ function vuePredevis(notes) {
 
 /* ---------- Démarrage ---------- */
 route();
+setupQuestionThread();
 Promise.allSettled([get("/dashboard"), get("/alertes"), get("/produits"), get("/devis?limit=500"), get("/planning/ecarts"), get("/devis-anciens"), get("/notes")]).then(([d, a, p, dv, pl, an, nt]) => {
   if (d.status === "fulfilled") { indicateurs(d.value); graphique(d.value.ca_previsionnel_par_mois); $("avertissement").textContent = d.value.avertissement; }
   else { echec($("indicateurs"), d.reason); $("titre-tableau").textContent = "Tableau de bord indisponible"; }

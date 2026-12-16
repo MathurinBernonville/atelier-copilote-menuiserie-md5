@@ -81,6 +81,19 @@
 
     <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>
       <h1 id="titre-tva">Quelle TVA pour ce produit ?</h1>
+      <div class="panneau conversation">
+        <h2 id="titre-question">Posez votre question</h2>
+        <div class="exemples" id="exemples-question" aria-label="Exemples de questions"></div>
+        <ol class="fil" id="fil-question" aria-live="polite" aria-labelledby="titre-question"></ol>
+        <form id="form-question" class="question-saisie">
+          <label for="question-texte" class="sr">Votre question</label>
+          <input id="question-texte" type="text" minlength="3" maxlength="500" required autocomplete="off"
+            placeholder="Ex. : la baie des Gaudin, c'est à combien de TVA ?">
+          <button type="submit">Demander</button>
+        </form>
+        <p class="note">Les taux viennent des règles du référentiel, jamais du LLM. L'historique s'efface au rechargement de la page.</p>
+      </div>
+      <h2 class="sous-titre">Ou calculez la TVA d'un produit</h2>
       <div class="tva">
         <form id="form-tva" class="panneau">
           <label for="tva-produit">Produit</label>
