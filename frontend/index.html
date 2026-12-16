@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier copilote Menuiserie MD5</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Ateliers Michel <span>Copilote d'atelier</span></h1>
+  <nav>
+    <a href="#tableau">Tableau de bord</a>
+    <a href="#alertes">Alertes</a>
+    <a href="#tva">Question TVA</a>
+    <a href="#devis">Devis</a>
+  </nav>
+</header>
+<main>
+  <section id="tableau">
+    <h2>Tableau de bord</h2>
+    <div class="cartes" id="cartes"></div>
+    <div class="bloc">
+      <h3>Chiffre d'affaires prévisionnel par mois</h3>
+      <div id="graphique"></div>
+      <p class="note" id="avertissement"></p>
+    </div>
+  </section>
+
+  <section id="alertes">
+    <h2>Alertes <span class="badge" id="nb-alertes"></span></h2>
+    <ul class="alertes" id="liste-alertes"></ul>
+  </section>
+
+  <section id="tva">
+    <h2>Quelle TVA pour ce produit ?</h2>
+    <form id="form-tva" class="bloc">
+      <label>Produit <select id="tva-produit"></select></label>
+      <label>Âge du logement (ans)
+        <input id="tva-age" type="number" min="0" step="1" placeholder="inconnu">
+      </label>
+      <label class="coche"><input id="tva-pro" type="checkbox"> Local professionnel</label>
+      <button type="submit">Calculer</button>
+    </form>
+    <div id="reponse-tva" class="bloc reponse" hidden></div>
+  </section>
+
+  <section id="devis">
+    <h2>Devis</h2>
+    <label>Statut
+      <select id="filtre-statut">
+        <option value="">Tous</option>
+        <option value="signe">Signé</option>
+        <option value="envoye">Envoyé</option>
+        <option value="en_attente">En attente</option>
+        <option value="relance">Relancé</option>
+        <option value="a_refaire">À refaire</option>
+        <option value="perdu">Perdu</option>
+        <option value="inconnu">Statut inconnu</option>
+      </select>
+    </label>
+    <div class="tableau-scroll">
+      <table>
+        <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Ville</th><th>Montant</th><th>Statut</th><th>À vérifier</th></tr></thead>
+        <tbody id="corps-devis"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer>Données fictives, exercice pédagogique MD5. Aucun prix ne part chez un client sans validation de Bruno.</footer>
+<script src="app.js"></script>
+</body>
+</html>
