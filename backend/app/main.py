@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import chiffrage, config, db, extraction, rules
-from . import graph_answer
+from . import graph_answer, llm_understanding
 from etl.clean_devis import STATUTS_EN_COURS
 
 app = FastAPI(title="Atelier copilote Menuiserie MD5", version="0.1.0")
@@ -198,7 +198,8 @@ class QuestionRequest(BaseModel):
 def knowledge_question(body: QuestionRequest):
     con = db.connect()
     try:
-        return graph_answer.answer_question(con, body.question, aujourdhui())
+        return graph_answer.answer_question(con, body.question, aujourdhui(),
+                                            llm_understanding.LlmSettings.from_env())
     finally:
         con.close()
 

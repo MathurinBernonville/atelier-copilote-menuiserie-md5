@@ -6,7 +6,8 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.graph_paths import Direction, UnknownNodeError, find_paths
-from app.question_entities import DEFAULT_OUT_OF_CATALOGUE_REASON, Entities, detect_entities
+from app.llm_understanding import ChatSender, LlmSettings, UnderstandingMode, understand_question
+from app.question_entities import DEFAULT_OUT_OF_CATALOGUE_REASON, Entities
 from app.rules import decider_tva
 
 
@@ -46,9 +47,11 @@ class OutOfCatalogueItem(BaseModel):
 class Answer(BaseModel):
     question: str
     understood: bool
+    understanding: UnderstandingMode
     answer: str
     items: list[AnswerItem]
     out_of_catalogue: list[OutOfCatalogueItem]
+    notes: list[str]
 
 
 @dataclass
@@ -182,18 +185,22 @@ NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Préci
 
 
 def compose_text(client_labels: list[str], items: list[AnswerItem],
-                 out_of_catalogue: list[OutOfCatalogueItem]) -> str:
+                 out_of_catalogue: list[OutOfCatalogueItem], notes: list[str]) -> str:
     lines = [describe_item(i) for i in items] + [describe_out_of_catalogue(o) for o in out_of_catalogue]
     if not lines and client_labels:
         lines.append(f"Aucun devis de {', '.join(client_labels)} ne correspond à la question.")
-    return "\n".join(lines)
+    return "\n".join(lines + notes)
 
 
-def answer_question(con: sqlite3.Connection, question: str, today: date) -> Answer:
-    entities = detect_entities(con, question, today)
+def answer_question(con: sqlite3.Connection, question: str, today: date, settings: LlmSettings | None = None,
+                    send: ChatSender | None = None) -> Answer:
+    understanding = understand_question(con, question, today, settings, send)
+    entities = understanding.entities
     understood = bool(entities.client_ids or entities.products or entities.out_of_catalogue)
     if not understood:
-        return Answer(question=question, understood=False, answer=NOT_UNDERSTOOD, items=[], out_of_catalogue=[])
+        return Answer(question=question, understood=False, understanding=understanding.mode,
+                      answer="\n".join([NOT_UNDERSTOOD] + understanding.notes), items=[], out_of_catalogue=[],
+                      notes=understanding.notes)
 
     knowledge = load_knowledge(con)
     items: list[AnswerItem] = []
@@ -214,6 +221,6 @@ def answer_question(con: sqlite3.Connection, question: str, today: date) -> Answ
         out_of_catalogue = [OutOfCatalogueItem(quote_id=None, label=m.label, reason=m.reason)
                             for m in entities.out_of_catalogue]
 
-    return Answer(question=question, understood=True,
-                  answer=compose_text(client_labels, items, out_of_catalogue),
-                  items=items, out_of_catalogue=out_of_catalogue)
+    return Answer(question=question, understood=True, understanding=understanding.mode,
+                  answer=compose_text(client_labels, items, out_of_catalogue, understanding.notes),
+                  items=items, out_of_catalogue=out_of_catalogue, notes=understanding.notes)
