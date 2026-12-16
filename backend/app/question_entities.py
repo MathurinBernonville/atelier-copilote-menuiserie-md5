@@ -15,10 +15,16 @@ class ProductMention:
 
 
 @dataclass
+class OutOfCatalogueMention:
+    label: str
+    reason: str
+
+
+@dataclass
 class Entities:
     client_ids: list[str] = field(default_factory=list)
     products: list[ProductMention] = field(default_factory=list)
-    out_of_catalogue: list[str] = field(default_factory=list)
+    out_of_catalogue: list[OutOfCatalogueMention] = field(default_factory=list)
     supplier_ids: list[str] = field(default_factory=list)
     housing_age_years: float | None = None
     announced_vat_pct: float | None = None
@@ -31,6 +37,11 @@ YEAR = re.compile(r"\b(1[89]\d\d|20\d\d)\b")
 AGE_IN_YEARS = re.compile(r"\b(\d{1,3})\s*ans?\b")
 ANNOUNCED_RATE = re.compile(r"(\d{1,2}(?:[.,]\d)?)\s*%")
 PROFESSIONAL = re.compile(r"\blocal\s+(?:commercial|pro\w*)|\bbureaux?\b|\bcommerce\b")
+SHUTTER = re.compile(r"\bvolets?\b")
+SHUTTER_TYPE_GIVEN = re.compile(r"\broulants?\b|\bvr\b|\bbattants?\b|\bbois\b")
+ROLLING_SHUTTER_ASSUMED = ("« volet » lu comme volet roulant : les volets battants ne sont pas au référentiel, "
+                           "à confirmer.")
+DEFAULT_OUT_OF_CATALOGUE_REASON = "Absent du référentiel."
 
 
 def contains_word(text: str, word: str) -> bool:
@@ -56,18 +67,31 @@ def detect_suppliers(con: sqlite3.Connection, text: str) -> list[str]:
             if any(contains_word(text, norm(part).strip()) for part in label.split("/"))]
 
 
-def detect_products(con: sqlite3.Connection, question: str) -> tuple[list[ProductMention], list[str]]:
+def is_shutter_without_type(segment: str) -> bool:
+    text = norm(segment)
+    return SHUTTER.search(text) is not None and SHUTTER_TYPE_GIVEN.search(text) is None
+
+
+def match_segment(segment: str, catalogue: dict) -> tuple[dict | None, list[str]]:
+    if is_shutter_without_type(segment):
+        return reconnaitre(SHUTTER.sub("volet roulant", norm(segment)), catalogue), [ROLLING_SHUTTER_ASSUMED]
+    return reconnaitre(segment, catalogue), []
+
+
+def detect_products(con: sqlite3.Connection,
+                    question: str) -> tuple[list[ProductMention], list[OutOfCatalogueMention]]:
     catalogue = {r["ref"]: dict(r) for r in con.execute("SELECT * FROM produits")}
     products: list[ProductMention] = []
-    out_of_catalogue: list[str] = []
+    out_of_catalogue: list[OutOfCatalogueMention] = []
     for segment in SEGMENT_SEPARATOR.split(question):
-        match = reconnaitre(segment, catalogue)
+        match, extra_warnings = match_segment(segment, catalogue)
         if match is None:
             continue
         if match["produit"] is None:
-            out_of_catalogue.append(match["libelle"])
+            reason = match["alertes"][0] if match["alertes"] else DEFAULT_OUT_OF_CATALOGUE_REASON
+            out_of_catalogue.append(OutOfCatalogueMention(match["libelle"], reason))
         elif match["produit"] not in [p.ref for p in products]:
-            products.append(ProductMention(match["produit"], match["niveau"], match["alertes"]))
+            products.append(ProductMention(match["produit"], match["niveau"], match["alertes"] + extra_warnings))
     return products, out_of_catalogue
 
 

@@ -6,7 +6,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.graph_paths import Direction, UnknownNodeError, find_paths
-from app.question_entities import Entities, detect_entities
+from app.question_entities import DEFAULT_OUT_OF_CATALOGUE_REASON, Entities, detect_entities
 from app.rules import decider_tva
 
 
@@ -40,6 +40,7 @@ class AnswerItem(BaseModel):
 class OutOfCatalogueItem(BaseModel):
     quote_id: str | None
     label: str
+    reason: str
 
 
 class Answer(BaseModel):
@@ -173,7 +174,7 @@ def describe_item(item: AnswerItem) -> str:
 
 def describe_out_of_catalogue(item: OutOfCatalogueItem) -> str:
     where = f" (devis {item.quote_id})" if item.quote_id else ""
-    return f"{item.label}{where} : absent du référentiel, aucun taux proposé."
+    return f"{item.label}{where} : {item.reason} Aucun taux proposé."
 
 
 NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Précisez un client (ex. : Gaudin) "
@@ -205,11 +206,13 @@ def answer_question(con: sqlite3.Connection, question: str, today: date) -> Answ
             for quote in quotes:
                 items += [build_item(con, knowledge, entities, ref, warnings, quote)
                           for ref, warnings in quote.products.items()]
-                out_of_catalogue += [OutOfCatalogueItem(quote_id=quote.quote_id, label=label)
+                out_of_catalogue += [OutOfCatalogueItem(quote_id=quote.quote_id, label=label,
+                                                        reason=DEFAULT_OUT_OF_CATALOGUE_REASON)
                                      for label in quote.out_of_catalogue]
     else:
         items = [build_item(con, knowledge, entities, p.ref, p.warnings, None) for p in entities.products]
-        out_of_catalogue = [OutOfCatalogueItem(quote_id=None, label=label) for label in entities.out_of_catalogue]
+        out_of_catalogue = [OutOfCatalogueItem(quote_id=None, label=m.label, reason=m.reason)
+                            for m in entities.out_of_catalogue]
 
     return Answer(question=question, understood=True,
                   answer=compose_text(client_labels, items, out_of_catalogue),

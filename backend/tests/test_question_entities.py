@@ -79,10 +79,39 @@ def test_several_products(graph):
     assert sorted(refs(found)) == ["KL-BAIE-ALU-02", "KL-PORTE-ALU-03"]
 
 
-def test_out_of_catalogue_item(graph):
-    found = detect_entities(graph, "TVA d'un volet battant bois ?", TODAY)
+def labels(entities):
+    return [o.label for o in entities.out_of_catalogue]
+
+
+@pytest.mark.parametrize("question", ["TVA d'un volet battant bois ?", "TVA d'un volet bois ?"])
+def test_wooden_or_hinged_shutter_is_out_of_catalogue(graph, question):
+    found = detect_entities(graph, question, TODAY)
     assert refs(found) == []
-    assert found.out_of_catalogue == ["Volet battant bois"]
+    assert labels(found) == ["Volet battant bois"]
+    assert "Absent du référentiel" in found.out_of_catalogue[0].reason
+
+
+@pytest.mark.parametrize("question, ref", [
+    ("TVA d'un volet électrique ?", "VR-ELEC-SOMFY-09"),
+    ("TVA d'un volet solaire ?", "VR-SOLAIRE-BUB-08"),
+])
+def test_shutter_without_type_is_read_as_rolling_shutter(graph, question, ref):
+    found = detect_entities(graph, question, TODAY)
+    assert refs(found) == [ref]
+    assert labels(found) == []
+    assert any("volet roulant" in w for w in found.products[0].warnings)
+
+
+def test_rolling_shutter_keeps_no_extra_warning(graph):
+    found = detect_entities(graph, "TVA d'un volet roulant solaire ?", TODAY)
+    assert refs(found) == ["VR-SOLAIRE-BUB-08"]
+    assert found.products[0].warnings == []
+
+
+def test_window_without_material_keeps_the_reason(graph):
+    found = detect_entities(graph, "un client à Angers qui veut changer ses fenêtres", TODAY)
+    assert labels(found) == ["Fenêtre"]
+    assert "Matériau non précisé" in found.out_of_catalogue[0].reason
 
 
 def test_nothing_recognised(graph):

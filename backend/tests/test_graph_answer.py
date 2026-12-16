@@ -89,7 +89,26 @@ def test_out_of_catalogue_product_gets_no_rate(graph):
     result = ask(graph, "TVA d'un volet battant bois ?")
     assert result.items == []
     assert [(o.quote_id, o.label) for o in result.out_of_catalogue] == [(None, "Volet battant bois")]
-    assert "absent du référentiel" in result.answer
+    assert "Absent du référentiel" in result.answer
+
+
+def test_window_without_material_says_why_instead_of_absent(graph):
+    result = ask(graph, "j'ai un client à Angers qui veut changer ses fenêtres")
+    assert result.items == []
+    assert "Matériau non précisé" in result.answer
+    assert "Absent du référentiel" not in result.answer
+
+
+def test_quote_out_of_catalogue_item_is_explained(graph):
+    result = ask(graph, "Quelle TVA pour les devis des Gaudin ?")
+    assert "Volet battant bois (devis D2026-077) : Absent du référentiel" in result.answer
+
+
+def test_electric_shutter_gets_a_rate_with_a_warning(graph):
+    item, = ask(graph, "volet électrique, maison de 1990").items
+    assert (item.product_ref, item.vat_rate_pct, item.rule) == ("VR-ELEC-SOMFY-09", 5.5, "RGE-VOLET-04")
+    assert item.status == AnswerStatus.TO_CHECK
+    assert any("volet roulant" in c for c in item.to_check)
 
 
 def test_client_only_question_covers_all_quotes_and_out_of_catalogue_items(graph):
