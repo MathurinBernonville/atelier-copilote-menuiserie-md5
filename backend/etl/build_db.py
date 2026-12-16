@@ -12,6 +12,7 @@ from app import config, db, rules  # noqa: E402
 from app import extraction  # noqa: E402
 from etl import anciens_devis, planning  # noqa: E402
 from etl.clean_devis import clean  # noqa: E402
+from etl.quote_graph import add_quotes_to_graph  # noqa: E402
 
 
 def num(v):
@@ -70,6 +71,7 @@ def build():
                      None if d["attestation"] is None else int(d["attestation"]), json.dumps(d["lignes"], ensure_ascii=False),
                      "; ".join(d["anomalies"]) or None))
     build_graph(con)
+    add_quotes_to_graph(con)
     con.commit()
     return con
 
