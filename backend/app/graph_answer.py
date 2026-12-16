@@ -22,9 +22,16 @@ class AnswerStatus(StrEnum):
     TO_CHECK = "to_check"
 
 
+QUOTE_STATUS_LABELS = {
+    "signe": "signé", "envoye": "envoyé", "en_attente": "en attente", "relance": "relancé",
+    "a_refaire": "à refaire", "perdu": "perdu", "a_chiffrer": "à chiffrer", "inconnu": "statut inconnu",
+}
+
+
 class AnswerItem(BaseModel):
     client: str | None
     quote_id: str | None
+    quote_status: str | None
     product_ref: str
     product_label: str
     vat_rate_pct: float
@@ -44,6 +51,13 @@ class OutOfCatalogueItem(BaseModel):
     reason: str
 
 
+class SkippedQuote(BaseModel):
+    client: str
+    quote_id: str
+    status: str
+    announced_vat_pct: float | None
+
+
 class Answer(BaseModel):
     question: str
     understood: bool
@@ -51,6 +65,7 @@ class Answer(BaseModel):
     answer: str
     items: list[AnswerItem]
     out_of_catalogue: list[OutOfCatalogueItem]
+    skipped_quotes: list[SkippedQuote]
     notes: list[str]
 
 
@@ -59,6 +74,7 @@ class QuoteContext:
     client_id: str
     client_label: str
     quote_id: str
+    status: str
     announced_vat_pct: float | None
     products: dict[str, list[str]] = field(default_factory=dict)
     out_of_catalogue: list[str] = field(default_factory=list)
@@ -107,27 +123,37 @@ def quotes_of_client(con: sqlite3.Connection, client_id: str) -> list[QuoteConte
     for path in find_paths(con, client_id, Direction.OUTGOING, max_depth=2):
         client, quote = path[0], path[1]
         context = quotes.setdefault(quote.node_id, QuoteContext(
-            client.node_id, client.label, quote.node_id, quote.node_props["announced_vat_pct"],
+            client.node_id, client.label, quote.node_id, quote.node_props["status"],
+            quote.node_props["announced_vat_pct"],
             out_of_catalogue=quote.node_props["out_of_catalogue"]))
         if len(path) == 3:
             context.products.setdefault(path[2].node_id, path[2].edge_props["warnings"])
     return list(quotes.values())
 
 
-def select_quotes(quotes: list[QuoteContext], entities: Entities) -> list[QuoteContext]:
+def keep_wanted_products(quote: QuoteContext, wanted_refs: set[str]) -> QuoteContext | None:
+    if not wanted_refs:
+        return quote
+    kept = {ref: w for ref, w in quote.products.items() if ref in wanted_refs}
+    if not kept:
+        return None
+    return QuoteContext(quote.client_id, quote.client_label, quote.quote_id, quote.status,
+                        quote.announced_vat_pct, kept, [])
+
+
+def select_quotes(quotes: list[QuoteContext],
+                  entities: Entities) -> tuple[list[QuoteContext], list[QuoteContext]]:
     wanted_refs = {p.ref for p in entities.products}
-    selected = []
+    selected, set_aside_for_rate = [], []
     for quote in quotes:
-        if entities.announced_vat_pct is not None and quote.announced_vat_pct != entities.announced_vat_pct:
+        quote = keep_wanted_products(quote, wanted_refs)
+        if quote is None:
             continue
-        if wanted_refs:
-            kept = {ref: w for ref, w in quote.products.items() if ref in wanted_refs}
-            if not kept:
-                continue
-            quote = QuoteContext(quote.client_id, quote.client_label, quote.quote_id, quote.announced_vat_pct,
-                                 kept, [])
-        selected.append(quote)
-    return selected
+        if entities.announced_vat_pct is not None and quote.announced_vat_pct != entities.announced_vat_pct:
+            set_aside_for_rate.append(quote)
+        else:
+            selected.append(quote)
+    return selected, set_aside_for_rate
 
 
 def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities, product_ref: str,
@@ -142,6 +168,7 @@ def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities
     return AnswerItem(
         client=quote.client_label if quote else None,
         quote_id=quote.quote_id if quote else None,
+        quote_status=quote.status if quote else None,
         product_ref=product_ref,
         product_label=product["designation"],
         vat_rate_pct=decision.taux,
@@ -163,15 +190,20 @@ VAT_CHECK_SENTENCE = {
 }
 
 
+def join_checks(checks: list[str]) -> str:
+    return " ; ".join(check.rstrip(". ") for check in checks) + "."
+
+
 def describe_item(item: AnswerItem) -> str:
-    subject = f"Devis {item.quote_id} ({item.client}) – {item.product_label}" if item.quote_id else item.product_label
+    subject = (f"Devis {item.quote_id} ({item.client}, {QUOTE_STATUS_LABELS[item.quote_status]}) – "
+               f"{item.product_label}") if item.quote_id else item.product_label
     sentence = (f"{subject} : TVA {format_rate(item.vat_rate_pct)} (règle {item.rule}, {item.rule_source}). "
                 f"{item.explanation}")
     if item.vat_check:
         announced = format_rate(item.announced_vat_pct) if item.announced_vat_pct is not None else ""
         sentence += " " + VAT_CHECK_SENTENCE[item.vat_check].format(announced=announced)
     if item.to_check:
-        sentence += " À vérifier : " + " ; ".join(item.to_check) + "."
+        sentence += " À vérifier : " + join_checks(item.to_check)
     return sentence
 
 
@@ -180,15 +212,27 @@ def describe_out_of_catalogue(item: OutOfCatalogueItem) -> str:
     return f"{item.label}{where} : {item.reason} Aucun taux proposé."
 
 
+def describe_announced_rate(rate: float | None) -> str:
+    return f"TVA annoncée {format_rate(rate)}" if rate is not None else "TVA non renseignée"
+
+
+def describe_skipped_quotes(skipped: list[SkippedQuote], asked_rate: float | None) -> str:
+    quotes = ", ".join(f"{q.quote_id} ({QUOTE_STATUS_LABELS[q.status]}, {describe_announced_rate(q.announced_vat_pct)})"
+                       for q in skipped)
+    return f"Devis non retenus car la TVA annoncée n'est pas {format_rate(asked_rate)} : {quotes}."
+
+
 NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Précisez un client (ex. : Gaudin) "
                   "ou un produit (ex. : baie coulissante alu).")
 
 
-def compose_text(client_labels: list[str], items: list[AnswerItem],
-                 out_of_catalogue: list[OutOfCatalogueItem], notes: list[str]) -> str:
+def compose_text(client_labels: list[str], items: list[AnswerItem], out_of_catalogue: list[OutOfCatalogueItem],
+                 skipped: list[SkippedQuote], asked_rate: float | None, notes: list[str]) -> str:
     lines = [describe_item(i) for i in items] + [describe_out_of_catalogue(o) for o in out_of_catalogue]
     if not lines and client_labels:
         lines.append(f"Aucun devis de {', '.join(client_labels)} ne correspond à la question.")
+    if skipped:
+        lines.append(describe_skipped_quotes(skipped, asked_rate))
     return "\n".join(lines + notes)
 
 
@@ -200,16 +244,19 @@ def answer_question(con: sqlite3.Connection, question: str, today: date, setting
     if not understood:
         return Answer(question=question, understood=False, understanding=understanding.mode,
                       answer="\n".join([NOT_UNDERSTOOD] + understanding.notes), items=[], out_of_catalogue=[],
-                      notes=understanding.notes)
+                      skipped_quotes=[], notes=understanding.notes)
 
     knowledge = load_knowledge(con)
     items: list[AnswerItem] = []
     out_of_catalogue: list[OutOfCatalogueItem] = []
+    skipped: list[SkippedQuote] = []
     client_labels: list[str] = []
     if entities.client_ids:
         for client_id in entities.client_ids:
-            quotes = select_quotes(quotes_of_client(con, client_id), entities)
+            quotes, set_aside = select_quotes(quotes_of_client(con, client_id), entities)
             client_labels.append(node_label(con, client_id))
+            skipped += [SkippedQuote(client=q.client_label, quote_id=q.quote_id, status=q.status,
+                                     announced_vat_pct=q.announced_vat_pct) for q in set_aside]
             for quote in quotes:
                 items += [build_item(con, knowledge, entities, ref, warnings, quote)
                           for ref, warnings in quote.products.items()]
@@ -222,5 +269,6 @@ def answer_question(con: sqlite3.Connection, question: str, today: date, setting
                             for m in entities.out_of_catalogue]
 
     return Answer(question=question, understood=True, understanding=understanding.mode,
-                  answer=compose_text(client_labels, items, out_of_catalogue, understanding.notes),
-                  items=items, out_of_catalogue=out_of_catalogue, notes=understanding.notes)
+                  answer=compose_text(client_labels, items, out_of_catalogue, skipped, entities.announced_vat_pct,
+                                      understanding.notes),
+                  items=items, out_of_catalogue=out_of_catalogue, skipped_quotes=skipped, notes=understanding.notes)

@@ -61,6 +61,32 @@ def test_announced_rate_selects_quotes_and_flags_mismatch(graph):
     assert "20 %" in result.answer
 
 
+def test_quotes_set_aside_for_their_rate_are_listed(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    assert [(q.quote_id, q.status, q.announced_vat_pct) for q in result.skipped_quotes] == [
+        ("D2026-033", "a_refaire", 5.5), ("D2026-071", "signe", 5.5), ("D2026-073", "signe", 10.0)]
+    assert "D2026-073 (signé, TVA annoncée 10 %)" in result.answer
+
+
+def test_quotes_without_the_asked_product_are_not_listed(graph):
+    result = ask(graph, "Chez M. Le Goff, quel taux pour la baie ?")
+    assert [i.quote_id for i in result.items] == ["D2026-021"]
+    assert result.skipped_quotes == []
+
+
+def test_quote_status_is_given(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    assert {(i.quote_id, i.quote_status) for i in result.items} == {("D2026-010", "a_chiffrer"),
+                                                                   ("D2026-087", "signe")}
+    assert "Devis D2026-087 (Mme Chauvin, signé)" in result.answer
+
+
+def test_checks_are_joined_without_double_punctuation(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    assert "le mélèze existe aussi ; âge du logement" in result.answer
+    assert ". ;" not in result.answer
+
+
 def test_product_with_known_housing_age_is_confirmed(graph):
     item, = ask(graph, "Porte-fenêtre PVC dans une maison de 1978, quelle TVA ?").items
     assert (item.quote_id, item.vat_rate_pct, item.rule) == (None, 5.5, "RGE-FEN-01")

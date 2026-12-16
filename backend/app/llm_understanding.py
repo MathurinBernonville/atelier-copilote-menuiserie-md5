@@ -15,7 +15,7 @@ from app.question_entities import (Entities, detect_clients, detect_entities, de
                                    nodes_of_type)
 
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_MODEL = "openai/gpt-oss-20b"
 REQUEST_TIMEOUT_SECONDS = 20
 
 
@@ -64,18 +64,16 @@ Réponds uniquement avec un objet JSON de cette forme :
  "housing_age_years": nombre ou null, "announced_vat_pct": nombre ou null, "professional_premises": true ou false}
 Règles :
 - clients : choisis uniquement dans la liste des clients connus, en corrigeant les fautes de frappe. Liste vide sinon.
-- products : une expression par ouvrage cité, normalisée avec le matériau s'il est donné
-  (ex. « baie coulissante alu », « volet roulant électrique », « fenêtre PVC »). N'invente pas d'ouvrage.
+- products : une expression par ouvrage cité, avec les mots de la question et le matériau s'il est donné
+  (ex. « baie coulissante alu », « volet roulant électrique », « fenêtre PVC »).
+  Recopie l'ouvrage même s'il te semble inhabituel : ne le remplace jamais par un autre. N'invente pas d'ouvrage.
 - announced_vat_pct : le taux de TVA que la personne dit avoir appliqué, sinon null.
 - Ne calcule jamais de TVA ni de prix."""
 
 
 def build_messages(con: sqlite3.Connection, question: str) -> list[dict]:
     clients = [label for _, label in nodes_of_type(con, NodeType.CLIENT)]
-    products = [r["designation"] for r in con.execute("SELECT designation FROM produits ORDER BY ref")]
-    context = ("Clients connus : " + " ; ".join(clients) + "\n"
-               "Ouvrages du catalogue : " + " ; ".join(products) + "\n\n"
-               f"<question>\n{question}\n</question>")
+    context = "Clients connus : " + " ; ".join(clients) + f"\n\n<question>\n{question}\n</question>"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": context}]
 
 
