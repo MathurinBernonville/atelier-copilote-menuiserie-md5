@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import chiffrage, config, db, extraction, rules
+from . import graph_answer
 from etl.clean_devis import STATUTS_EN_COURS
 
 app = FastAPI(title="Atelier copilote Menuiserie MD5", version="0.1.0")
@@ -187,6 +188,19 @@ def pre_devis(fiche: chiffrage.FicheChantier):
         return chiffrage.chiffrer(fiche, produits, regles, fournisseurs, aujourdhui())
     except KeyError as e:
         raise HTTPException(422, f"Produit inconnu: {e.args[0]}")
+
+
+class QuestionRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+@app.post("/knowledge/question", response_model=graph_answer.Answer)
+def knowledge_question(body: QuestionRequest):
+    con = db.connect()
+    try:
+        return graph_answer.answer_question(con, body.question, aujourdhui())
+    finally:
+        con.close()
 
 
 @app.get("/referentiel/graphe/{noeud}")

@@ -1,0 +1,139 @@
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["DB_PATH"] = str(Path(__file__).parent / "test_graph_answer.db")
+os.environ["COPILOTE_TODAY"] = "2026-12-15"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import config, graph_answer  # noqa: E402
+from app.graph_answer import AnswerStatus, VatCheck, answer_question  # noqa: E402
+from app.graph_paths import UnknownNodeError  # noqa: E402
+from app.rules import Decision  # noqa: E402
+from etl import build_db  # noqa: E402
+
+TODAY = date(2026, 12, 15)
+
+
+@pytest.fixture(scope="module")
+def graph():
+    con = build_db.build()
+    yield con
+    con.close()
+    config.DB_PATH.unlink(missing_ok=True)
+
+
+def ask(graph, question):
+    return answer_question(graph, question, TODAY)
+
+
+def test_slide_question_follows_client_quote_product_rule_rate(graph):
+    result = ask(graph, "Quelle TVA pour la baie alu des Gaudin ?")
+    assert result.understood is True
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert (item.quote_id, item.product_ref, item.vat_rate_pct, item.rule) == (
+        "D2026-045", "KL-BAIE-ALU-02", 5.5, "RGE-BAIE-02")
+    assert item.path == ["CLIENT-M. et Mme Gaudin", "D2026-045", "KL-BAIE-ALU-02", "RGE-BAIE-02", "TVA-5.5"]
+    assert item.rule_source == "Arrêté du 17 novembre 2020 modifié 2026"
+    assert item.vat_check == VatCheck.MISSING
+    assert item.status == AnswerStatus.TO_CHECK
+    assert any("âge du logement" in c for c in item.to_check)
+    assert "5,5 %" in result.answer and "RGE-BAIE-02" in result.answer
+
+
+def test_announced_rate_selects_quotes_and_flags_mismatch(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    assert {(i.quote_id, i.product_ref) for i in result.items} == {
+        ("D2026-010", "KL-BAIE-ALU-02"),
+        ("D2026-087", "BOIS-FEN-CHENE-06"),
+        ("D2026-087", "PVC-FEN-CONF-04"),
+        ("D2026-087", "PVC-PORTE-FEN-05"),
+    }
+    assert all(i.vat_rate_pct == 5.5 and i.vat_check == VatCheck.MISMATCH for i in result.items)
+    oak = next(i for i in result.items if i.product_ref == "BOIS-FEN-CHENE-06")
+    assert any("mélèze" in c for c in oak.to_check)
+    assert any("Sw" in c for c in oak.to_check)
+    assert "20 %" in result.answer
+
+
+def test_product_with_known_housing_age_is_confirmed(graph):
+    item, = ask(graph, "Porte-fenêtre PVC dans une maison de 1978, quelle TVA ?").items
+    assert (item.quote_id, item.vat_rate_pct, item.rule) == (None, 5.5, "RGE-FEN-01")
+    assert item.to_check == []
+    assert item.status == AnswerStatus.CONFIRMED
+    assert item.path == ["PVC-PORTE-FEN-05", "RGE-FEN-01", "TVA-5.5"]
+
+
+def test_strict_threshold_gives_renovation_rate(graph):
+    item, = ask(graph, "Volet roulant solaire, logement de 30 ans ?").items
+    assert (item.product_ref, item.vat_rate_pct, item.rule) == ("VR-SOLAIRE-BUB-08", 10.0, "TVA-RENO-STD-05")
+
+
+def test_recent_housing_is_recomputed_not_read_from_graph(graph):
+    item, = ask(graph, "fenêtre PVC, logement de 1 an").items
+    assert (item.vat_rate_pct, item.rule) == (20.0, "TVA-NEUF-AGENC-06")
+    assert item.path == ["PVC-FEN-CONF-04", "TVA-NEUF-AGENC-06", "TVA-20.0"]
+
+
+def test_announced_rate_in_question_is_compared_without_quote(graph):
+    item, = ask(graph, "baie alu à 5,5 %, maison de 1990 ?").items
+    assert (item.announced_vat_pct, item.vat_check) == (5.5, VatCheck.MATCH)
+
+
+def test_out_of_catalogue_product_gets_no_rate(graph):
+    result = ask(graph, "TVA d'un volet battant bois ?")
+    assert result.items == []
+    assert [(o.quote_id, o.label) for o in result.out_of_catalogue] == [(None, "Volet battant bois")]
+    assert "absent du référentiel" in result.answer
+
+
+def test_client_only_question_covers_all_quotes_and_out_of_catalogue_items(graph):
+    result = ask(graph, "Quelle TVA pour les devis des Gaudin ?")
+    assert {i.quote_id for i in result.items} == {
+        "D2026-012", "D2026-042", "D2026-045", "D2026-049", "D2026-057", "D2026-077"}
+    assert [(o.quote_id, o.label) for o in result.out_of_catalogue] == [("D2026-077", "Volet battant bois")]
+
+
+def test_unknown_product_for_client_is_not_invented(graph):
+    result = ask(graph, "Et le volet roulant solaire des Gaudin ?")
+    assert result.understood is True
+    assert result.items == []
+    assert "Aucun devis" in result.answer and "Gaudin" in result.answer
+
+
+def test_question_without_entities_asks_for_details(graph):
+    result = ask(graph, "Bonjour, ça va ?")
+    assert (result.understood, result.items, result.out_of_catalogue) == (False, [], [])
+    assert "Précisez" in result.answer
+
+
+@pytest.mark.parametrize("question", [
+    "Quelle TVA pour les devis des Gaudin ?",
+    "Mme Chauvin, j'ai mis 20 %, c'est bon ?",
+    "fenêtre PVC, logement de 1 an",
+])
+def test_every_cited_node_exists_in_graph(graph, question):
+    for item in ask(graph, question).items:
+        for node_id in item.path:
+            assert graph.execute("SELECT 1 FROM graph_nodes WHERE id = ?", (node_id,)).fetchone(), node_id
+
+
+def test_rule_missing_from_graph_is_refused(graph, monkeypatch):
+    monkeypatch.setattr(graph_answer, "decider_tva",
+                        lambda *args: Decision(5.5, "REGLE-INVENTEE", "explication", [], "source"))
+    with pytest.raises(UnknownNodeError):
+        ask(graph, "baie alu, maison de 1990")
+
+
+def test_api_route(graph):
+    from app.main import app
+    client = TestClient(app)
+    response = client.post("/knowledge/question", json={"question": "Quelle TVA pour la baie alu des Gaudin ?"})
+    assert response.status_code == 200
+    assert response.json()["items"][0]["rule"] == "RGE-BAIE-02"
+    assert client.post("/knowledge/question", json={"question": ""}).status_code == 422

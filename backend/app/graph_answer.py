@@ -1,0 +1,216 @@
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date
+from enum import StrEnum
+
+from pydantic import BaseModel
+
+from app.graph_paths import Direction, UnknownNodeError, find_paths
+from app.question_entities import Entities, detect_entities
+from app.rules import decider_tva
+
+
+class VatCheck(StrEnum):
+    MATCH = "match"
+    MISMATCH = "mismatch"
+    MISSING = "missing"
+
+
+class AnswerStatus(StrEnum):
+    CONFIRMED = "confirmed"
+    TO_CHECK = "to_check"
+
+
+class AnswerItem(BaseModel):
+    client: str | None
+    quote_id: str | None
+    product_ref: str
+    product_label: str
+    vat_rate_pct: float
+    rule: str
+    rule_source: str
+    explanation: str
+    to_check: list[str]
+    status: AnswerStatus
+    announced_vat_pct: float | None
+    vat_check: VatCheck | None
+    path: list[str]
+
+
+class OutOfCatalogueItem(BaseModel):
+    quote_id: str | None
+    label: str
+
+
+class Answer(BaseModel):
+    question: str
+    understood: bool
+    answer: str
+    items: list[AnswerItem]
+    out_of_catalogue: list[OutOfCatalogueItem]
+
+
+@dataclass
+class QuoteContext:
+    client_id: str
+    client_label: str
+    quote_id: str
+    announced_vat_pct: float | None
+    products: dict[str, list[str]] = field(default_factory=dict)
+    out_of_catalogue: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Knowledge:
+    catalogue: dict[str, dict]
+    rules: dict[str, dict]
+
+
+def vat_rate_node_id(rate: float) -> str:
+    return f"TVA-{rate}"
+
+
+def format_rate(rate: float) -> str:
+    return f"{rate:g}".replace(".", ",") + " %"
+
+
+def compare_vat(announced: float | None, computed: float, has_quote: bool) -> VatCheck | None:
+    if announced is None:
+        return VatCheck.MISSING if has_quote else None
+    return VatCheck.MATCH if announced == computed else VatCheck.MISMATCH
+
+
+def load_knowledge(con: sqlite3.Connection) -> Knowledge:
+    return Knowledge(catalogue={r["ref"]: dict(r) for r in con.execute("SELECT * FROM produits")},
+                     rules={r["code"]: dict(r) for r in con.execute("SELECT * FROM regles")})
+
+
+def ensure_nodes_exist(con: sqlite3.Connection, node_ids: list[str]) -> None:
+    for node_id in node_ids:
+        if con.execute("SELECT 1 FROM graph_nodes WHERE id = ?", (node_id,)).fetchone() is None:
+            raise UnknownNodeError(f"Noeud cité absent du graphe : {node_id}")
+
+
+def node_label(con: sqlite3.Connection, node_id: str) -> str:
+    row = con.execute("SELECT label FROM graph_nodes WHERE id = ?", (node_id,)).fetchone()
+    if row is None:
+        raise UnknownNodeError(f"Noeud absent du graphe : {node_id}")
+    return row[0]
+
+
+def quotes_of_client(con: sqlite3.Connection, client_id: str) -> list[QuoteContext]:
+    quotes: dict[str, QuoteContext] = {}
+    for path in find_paths(con, client_id, Direction.OUTGOING, max_depth=2):
+        client, quote = path[0], path[1]
+        context = quotes.setdefault(quote.node_id, QuoteContext(
+            client.node_id, client.label, quote.node_id, quote.node_props["announced_vat_pct"],
+            out_of_catalogue=quote.node_props["out_of_catalogue"]))
+        if len(path) == 3:
+            context.products.setdefault(path[2].node_id, path[2].edge_props["warnings"])
+    return list(quotes.values())
+
+
+def select_quotes(quotes: list[QuoteContext], entities: Entities) -> list[QuoteContext]:
+    wanted_refs = {p.ref for p in entities.products}
+    selected = []
+    for quote in quotes:
+        if entities.announced_vat_pct is not None and quote.announced_vat_pct != entities.announced_vat_pct:
+            continue
+        if wanted_refs:
+            kept = {ref: w for ref, w in quote.products.items() if ref in wanted_refs}
+            if not kept:
+                continue
+            quote = QuoteContext(quote.client_id, quote.client_label, quote.quote_id, quote.announced_vat_pct,
+                                 kept, [])
+        selected.append(quote)
+    return selected
+
+
+def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities, product_ref: str,
+               warnings: list[str], quote: QuoteContext | None) -> AnswerItem:
+    product = knowledge.catalogue[product_ref]
+    decision = decider_tva(product, entities.housing_age_years, entities.professional_premises, knowledge.rules)
+    path = ([quote.client_id, quote.quote_id] if quote else []) + [
+        product_ref, decision.regle, vat_rate_node_id(decision.taux)]
+    ensure_nodes_exist(con, path)
+    to_check = list(warnings) + decision.verifications
+    announced = quote.announced_vat_pct if quote else entities.announced_vat_pct
+    return AnswerItem(
+        client=quote.client_label if quote else None,
+        quote_id=quote.quote_id if quote else None,
+        product_ref=product_ref,
+        product_label=product["designation"],
+        vat_rate_pct=decision.taux,
+        rule=decision.regle,
+        rule_source=decision.source,
+        explanation=decision.explication,
+        to_check=to_check,
+        status=AnswerStatus.TO_CHECK if to_check else AnswerStatus.CONFIRMED,
+        announced_vat_pct=announced,
+        vat_check=compare_vat(announced, decision.taux, quote is not None),
+        path=path,
+    )
+
+
+VAT_CHECK_SENTENCE = {
+    VatCheck.MATCH: "✅ Conforme à la TVA annoncée ({announced}).",
+    VatCheck.MISMATCH: "⚠️ TVA annoncée {announced} : écart avec la règle.",
+    VatCheck.MISSING: "TVA non renseignée sur le devis.",
+}
+
+
+def describe_item(item: AnswerItem) -> str:
+    subject = f"Devis {item.quote_id} ({item.client}) – {item.product_label}" if item.quote_id else item.product_label
+    sentence = (f"{subject} : TVA {format_rate(item.vat_rate_pct)} (règle {item.rule}, {item.rule_source}). "
+                f"{item.explanation}")
+    if item.vat_check:
+        announced = format_rate(item.announced_vat_pct) if item.announced_vat_pct is not None else ""
+        sentence += " " + VAT_CHECK_SENTENCE[item.vat_check].format(announced=announced)
+    if item.to_check:
+        sentence += " À vérifier : " + " ; ".join(item.to_check) + "."
+    return sentence
+
+
+def describe_out_of_catalogue(item: OutOfCatalogueItem) -> str:
+    where = f" (devis {item.quote_id})" if item.quote_id else ""
+    return f"{item.label}{where} : absent du référentiel, aucun taux proposé."
+
+
+NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Précisez un client (ex. : Gaudin) "
+                  "ou un produit (ex. : baie coulissante alu).")
+
+
+def compose_text(client_labels: list[str], items: list[AnswerItem],
+                 out_of_catalogue: list[OutOfCatalogueItem]) -> str:
+    lines = [describe_item(i) for i in items] + [describe_out_of_catalogue(o) for o in out_of_catalogue]
+    if not lines and client_labels:
+        lines.append(f"Aucun devis de {', '.join(client_labels)} ne correspond à la question.")
+    return "\n".join(lines)
+
+
+def answer_question(con: sqlite3.Connection, question: str, today: date) -> Answer:
+    entities = detect_entities(con, question, today)
+    understood = bool(entities.client_ids or entities.products or entities.out_of_catalogue)
+    if not understood:
+        return Answer(question=question, understood=False, answer=NOT_UNDERSTOOD, items=[], out_of_catalogue=[])
+
+    knowledge = load_knowledge(con)
+    items: list[AnswerItem] = []
+    out_of_catalogue: list[OutOfCatalogueItem] = []
+    client_labels: list[str] = []
+    if entities.client_ids:
+        for client_id in entities.client_ids:
+            quotes = select_quotes(quotes_of_client(con, client_id), entities)
+            client_labels.append(node_label(con, client_id))
+            for quote in quotes:
+                items += [build_item(con, knowledge, entities, ref, warnings, quote)
+                          for ref, warnings in quote.products.items()]
+                out_of_catalogue += [OutOfCatalogueItem(quote_id=quote.quote_id, label=label)
+                                     for label in quote.out_of_catalogue]
+    else:
+        items = [build_item(con, knowledge, entities, p.ref, p.warnings, None) for p in entities.products]
+        out_of_catalogue = [OutOfCatalogueItem(quote_id=None, label=label) for label in entities.out_of_catalogue]
+
+    return Answer(question=question, understood=True,
+                  answer=compose_text(client_labels, items, out_of_catalogue),
+                  items=items, out_of_catalogue=out_of_catalogue)

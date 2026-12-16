@@ -56,6 +56,8 @@ def test_client_path_goes_through_quote_and_product_to_vat_rate(graph):
     assert [step.relation for step in bay_path] == [
         None, Relation.REQUESTED, Relation.CONCERNS, Relation.FALLS_UNDER, Relation.APPLIES_RATE]
     assert bay_path[2].edge_props["match_level"] == "exact"
+    assert bay_path[1].node_props["city"] == "Montreuil-Juigné"
+    assert bay_path[0].node_props == {}
 
 
 def test_max_depth_limits_path_length(graph):
