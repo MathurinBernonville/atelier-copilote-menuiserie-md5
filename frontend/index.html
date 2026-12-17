@@ -87,10 +87,16 @@
         <ol class="fil" id="fil-question" aria-live="polite" aria-labelledby="titre-question"></ol>
         <form id="form-question" class="question-saisie">
           <label for="question-texte" class="sr">Votre question</label>
-          <input id="question-texte" type="text" minlength="3" maxlength="500" required autocomplete="off"
-            placeholder="Ex. : la baie des Gaudin, c'est à combien de TVA ?">
+          <span class="champ-question">
+            <input id="question-texte" type="text" minlength="3" maxlength="500" required autocomplete="off"
+              placeholder="Ex. : la baie des Gaudin, c'est à combien de TVA ?">
+            <button type="button" id="question-micro" class="micro" aria-label="Poser la question à voix haute" title="Parler" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+          </span>
           <button type="submit">Demander</button>
         </form>
+        <p id="question-voix-info" class="note" role="status"></p>
         <p class="note">Les taux viennent des règles du référentiel, jamais du LLM. L'historique s'efface au rechargement de la page.</p>
       </div>
       <h2 class="sous-titre">Ou calculez la TVA d'un produit</h2>

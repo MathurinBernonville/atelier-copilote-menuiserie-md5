@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from app.graph_paths import Direction, UnknownNodeError, find_paths
 from app.llm_understanding import ChatSender, LlmSettings, UnderstandingMode, understand_question
 from app.question_entities import DEFAULT_OUT_OF_CATALOGUE_REASON, Entities
-from app.rules import decider_tva
+from app.rules import Decision, decider_tva, famille
 
 
 class VatCheck(StrEnum):
@@ -43,6 +43,7 @@ class AnswerItem(BaseModel):
     announced_vat_pct: float | None
     vat_check: VatCheck | None
     path: list[str]
+    short_answer: str
 
 
 class OutOfCatalogueItem(BaseModel):
@@ -62,6 +63,7 @@ class Answer(BaseModel):
     question: str
     understood: bool
     understanding: UnderstandingMode
+    short_answer: str
     answer: str
     items: list[AnswerItem]
     out_of_catalogue: list[OutOfCatalogueItem]
@@ -156,6 +158,57 @@ def select_quotes(quotes: list[QuoteContext],
     return selected, set_aside_for_rate
 
 
+NORMAL_RATE_RULE = "TVA-NEUF-AGENC-06"
+RENOVATION_RATE_RULE = "TVA-RENO-STD-05"
+FITTING_FAMILY = "agencement"
+OLD_HOUSING = "logement de plus de 2 ans"
+INSULATING = "produit assez isolant (critère RGE atteint)"
+NOT_INSULATING = "produit pas assez isolant pour le taux réduit"
+OLD_HOUSING_CONDITION = " si le logement a plus de 2 ans"
+
+
+def normal_rate_cause(product: dict, entities: Entities) -> str:
+    if famille(product["categorie"], product["designation"]) == FITTING_FAMILY:
+        return "agencement sur mesure"
+    if entities.professional_premises:
+        return "local professionnel"
+    return "logement de moins de 2 ans"
+
+
+def rate_reason(decision: Decision, product: dict, entities: Entities) -> str:
+    if decision.regle == NORMAL_RATE_RULE:
+        return f"{normal_rate_cause(product, entities)} (taux normal)"
+    insulated = decision.regle != RENOVATION_RATE_RULE
+    if entities.housing_age_years is None:
+        return INSULATING if insulated else NOT_INSULATING
+    return f"{OLD_HOUSING} et {INSULATING}" if insulated else f"{OLD_HOUSING}, mais {NOT_INSULATING}"
+
+
+def rate_condition(decision: Decision, entities: Entities) -> str:
+    if decision.regle == NORMAL_RATE_RULE or entities.housing_age_years is not None:
+        return ""
+    return OLD_HOUSING_CONDITION
+
+
+SHORT_VAT_CHECK_SENTENCE = {
+    VatCheck.MATCH: "Le taux annoncé ({announced}) est le bon.",
+    VatCheck.MISMATCH: "Attention : le taux annoncé ({announced}) n'est pas le bon.",
+    VatCheck.MISSING: "Le devis n'indique pas de TVA.",
+}
+SHORT_TO_CHECK_SENTENCE = "À vérifier avant de l'annoncer (voir le détail)."
+
+
+def short_item_answer(item: AnswerItem, reason: str, condition: str) -> str:
+    subject = f"Devis {item.quote_id}, {item.product_label}" if item.quote_id else item.product_label
+    sentences = [f"{subject} : TVA à {format_rate(item.vat_rate_pct)}{condition}, car {reason}."]
+    if item.vat_check:
+        announced = format_rate(item.announced_vat_pct) if item.announced_vat_pct is not None else ""
+        sentences.append(SHORT_VAT_CHECK_SENTENCE[item.vat_check].format(announced=announced))
+    if item.to_check:
+        sentences.append(SHORT_TO_CHECK_SENTENCE)
+    return " ".join(sentences)
+
+
 def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities, product_ref: str,
                warnings: list[str], quote: QuoteContext | None) -> AnswerItem:
     product = knowledge.catalogue[product_ref]
@@ -165,7 +218,7 @@ def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities
     ensure_nodes_exist(con, path)
     to_check = list(warnings) + decision.verifications
     announced = quote.announced_vat_pct if quote else entities.announced_vat_pct
-    return AnswerItem(
+    item = AnswerItem(
         client=quote.client_label if quote else None,
         quote_id=quote.quote_id if quote else None,
         quote_status=quote.status if quote else None,
@@ -180,7 +233,10 @@ def build_item(con: sqlite3.Connection, knowledge: Knowledge, entities: Entities
         announced_vat_pct=announced,
         vat_check=compare_vat(announced, decision.taux, quote is not None),
         path=path,
+        short_answer="",
     )
+    reason, condition = rate_reason(decision, product, entities), rate_condition(decision, entities)
+    return item.model_copy(update={"short_answer": short_item_answer(item, reason, condition)})
 
 
 VAT_CHECK_SENTENCE = {
@@ -226,14 +282,29 @@ NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Préci
                   "ou un produit (ex. : baie coulissante alu).")
 
 
-def compose_text(client_labels: list[str], items: list[AnswerItem], out_of_catalogue: list[OutOfCatalogueItem],
-                 skipped: list[SkippedQuote], asked_rate: float | None, notes: list[str]) -> str:
-    lines = [describe_item(i) for i in items] + [describe_out_of_catalogue(o) for o in out_of_catalogue]
+def short_out_of_catalogue_answer(item: OutOfCatalogueItem) -> str:
+    where = f" (devis {item.quote_id})" if item.quote_id else ""
+    return f"{item.label}{where} : pas dans le catalogue de Bruno, aucun taux proposé."
+
+
+def compose_short_answer(client_labels: list[str], items: list[AnswerItem],
+                         out_of_catalogue: list[OutOfCatalogueItem]) -> str:
+    lines = [i.short_answer for i in items] + [short_out_of_catalogue_answer(o) for o in out_of_catalogue]
     if not lines and client_labels:
         lines.append(f"Aucun devis de {', '.join(client_labels)} ne correspond à la question.")
+    return "\n".join(lines)
+
+
+def compose_details(items: list[AnswerItem], out_of_catalogue: list[OutOfCatalogueItem],
+                    skipped: list[SkippedQuote], asked_rate: float | None, notes: list[str]) -> str:
+    lines = [describe_item(i) for i in items] + [describe_out_of_catalogue(o) for o in out_of_catalogue]
     if skipped:
         lines.append(describe_skipped_quotes(skipped, asked_rate))
     return "\n".join(lines + notes)
+
+
+def compose_text(short_answer: str, details: str) -> str:
+    return f"{short_answer}\n\nDétails :\n{details}" if details else short_answer
 
 
 def answer_question(con: sqlite3.Connection, question: str, today: date, settings: LlmSettings | None = None,
@@ -243,7 +314,7 @@ def answer_question(con: sqlite3.Connection, question: str, today: date, setting
     understood = bool(entities.client_ids or entities.products or entities.out_of_catalogue)
     if not understood:
         return Answer(question=question, understood=False, understanding=understanding.mode,
-                      answer="\n".join([NOT_UNDERSTOOD] + understanding.notes), items=[], out_of_catalogue=[],
+                      short_answer=NOT_UNDERSTOOD, answer="\n".join([NOT_UNDERSTOOD] + understanding.notes), items=[], out_of_catalogue=[],
                       skipped_quotes=[], notes=understanding.notes)
 
     knowledge = load_knowledge(con)
@@ -268,7 +339,8 @@ def answer_question(con: sqlite3.Connection, question: str, today: date, setting
         out_of_catalogue = [OutOfCatalogueItem(quote_id=None, label=m.label, reason=m.reason)
                             for m in entities.out_of_catalogue]
 
+    short_answer = compose_short_answer(client_labels, items, out_of_catalogue)
+    details = compose_details(items, out_of_catalogue, skipped, entities.announced_vat_pct, understanding.notes)
     return Answer(question=question, understood=True, understanding=understanding.mode,
-                  answer=compose_text(client_labels, items, out_of_catalogue, skipped, entities.announced_vat_pct,
-                                      understanding.notes),
+                  short_answer=short_answer, answer=compose_text(short_answer, details),
                   items=items, out_of_catalogue=out_of_catalogue, skipped_quotes=skipped, notes=understanding.notes)

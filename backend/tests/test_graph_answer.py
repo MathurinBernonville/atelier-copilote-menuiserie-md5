@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import config, graph_answer  # noqa: E402
 from app.graph_answer import AnswerStatus, VatCheck, answer_question  # noqa: E402
 from app.graph_paths import UnknownNodeError  # noqa: E402
+from app.question_entities import Entities  # noqa: E402
 from app.rules import Decision  # noqa: E402
 from etl import build_db  # noqa: E402
 
@@ -155,6 +156,76 @@ def test_question_without_entities_asks_for_details(graph):
     result = ask(graph, "Bonjour, ça va ?")
     assert (result.understood, result.items, result.out_of_catalogue) == (False, [], [])
     assert "Précisez" in result.answer
+
+
+
+def test_short_answer_gives_rate_and_both_reasons_when_housing_age_is_known(graph):
+    result = ask(graph, "un client veut changer ses fenêtres pvc dans une maison construite en 1975")
+    item, = result.items
+    assert item.short_answer == ("Fenêtre PVC 2 vantaux profil Elegant ThermoFibra : TVA à 5,5 %, car logement "
+                                 "de plus de 2 ans et produit assez isolant (critère RGE atteint).")
+    assert result.short_answer == item.short_answer
+
+
+def test_short_answer_states_the_housing_age_condition_when_unknown(graph):
+    item, = ask(graph, "Quelle TVA pour la baie alu des Gaudin ?").items
+    assert item.short_answer == (
+        "Devis D2026-045, Baie coulissante 2 vantaux alu à rupture thermique : TVA à 5,5 % si le logement a plus "
+        "de 2 ans, car produit assez isolant (critère RGE atteint). Le devis n'indique pas de TVA. "
+        "À vérifier avant de l'annoncer (voir le détail).")
+
+
+def test_short_answer_warns_when_the_quote_announces_another_rate(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    assert all("Attention : le taux annoncé (20 %) n'est pas le bon." in i.short_answer for i in result.items)
+
+
+def test_short_answer_confirms_a_correct_announced_rate(graph):
+    item, = ask(graph, "baie alu à 5,5 %, maison de 1990 ?").items
+    assert item.short_answer.endswith("Le taux annoncé (5,5 %) est le bon.")
+
+
+def test_short_answer_explains_the_renovation_rate(graph):
+    item, = ask(graph, "Volet roulant solaire, logement de 30 ans ?").items
+    assert "TVA à 10 %, car logement de plus de 2 ans, mais produit pas assez isolant pour le taux réduit." \
+        in item.short_answer
+
+
+@pytest.mark.parametrize("question, reason", [
+    ("fenêtre PVC, logement de 1 an", "car logement de moins de 2 ans (taux normal)"),
+    ("fenêtre alu pour un local commercial, maison de 1990", "car local professionnel (taux normal)"),
+])
+def test_short_answer_explains_the_normal_rate(graph, question, reason):
+    item, = ask(graph, question).items
+    assert f"TVA à 20 %, {reason}." in item.short_answer
+
+
+def test_normal_rate_reason_for_fitting_comes_first():
+    fitting = {"categorie": "Agencement sur mesure", "designation": "Dressing sur mesure"}
+    decision = Decision(20.0, "TVA-NEUF-AGENC-06", "")
+    entities = Entities(professional_premises=True)
+    assert graph_answer.rate_reason(decision, fitting, entities) == "agencement sur mesure (taux normal)"
+
+
+def test_short_answer_for_out_of_catalogue_product(graph):
+    result = ask(graph, "TVA d'un volet battant bois ?")
+    assert result.short_answer == "Volet battant bois : pas dans le catalogue de Bruno, aucun taux proposé."
+
+
+def test_short_answer_when_no_quote_matches(graph):
+    result = ask(graph, "Et le volet roulant solaire des Gaudin ?")
+    assert result.short_answer == "Aucun devis de M. et Mme Gaudin ne correspond à la question."
+
+
+def test_short_answer_when_not_understood(graph):
+    assert ask(graph, "Bonjour, ça va ?").short_answer == graph_answer.NOT_UNDERSTOOD
+
+
+def test_answer_text_starts_with_short_answer_then_details(graph):
+    result = ask(graph, "Mme Chauvin, j'ai mis 20 %, c'est bon ?")
+    short, details = result.answer.split("\n\nDétails :\n")
+    assert short == result.short_answer
+    assert "Devis non retenus" in details and "RGE-BAIE-02" in details
 
 
 @pytest.mark.parametrize("question", [

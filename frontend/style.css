@@ -157,6 +157,15 @@ input[type=text] { font:inherit; padding:10px 12px; border:1px solid #b9c1c9; bo
 .chemin .noeud { background:#e6e6e6; color:var(--encre); padding:2px 8px; border-radius:4px; }
 .chemin .fleche { color:var(--encre-2); }
 .texte-reponse { margin:0; white-space:pre-line; }
+.conclusion { font-weight:500; color:var(--encre); }
+.champ-question { position:relative; display:block; }
+.champ-question:has(.micro:not([hidden])) input { padding-right:48px; }
+.micro { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:36px; height:36px; margin:0; padding:0; border:0; border-radius:50%; background:transparent; color:var(--encre-2); display:grid; place-items:center; }
+.micro[hidden] { display:none; }
+.micro:hover { background:#f0f0f0; color:var(--encre); }
+.micro[aria-pressed="true"] { background:var(--alerte); color:#fff; }
+.detail-reponse { margin-top:12px; }
+.detail-reponse > summary { margin-bottom:8px; }
 .ligne-reponse .citation { margin:8px 0; }
 @media (max-width:860px) {
   .predevis, .reglages { grid-template-columns:1fr; } .barres li { grid-template-columns:90px minmax(0,1fr) 56px; } .barres-aide { display:none; }

@@ -197,6 +197,12 @@ const ITEM_STATUSES = { confirmed: ["confirme", "Confirmé"], to_check: ["a_veri
 const UNDERSTANDING_NOTES = { llm: "Question comprise par le LLM, taux calculés par les règles du référentiel.",
   rules: "Question comprise par les règles, sans LLM." };
 const formatRate = n => virgule(n) + " %";
+const SPEECH_LANG = "fr-FR";
+const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MICRO_ERRORS = { "not-allowed": "Micro refusé : autorisez-le dans le navigateur, puis réessayez.",
+  "no-speech": "Je n'ai rien entendu, réessayez.", "audio-capture": "Aucun micro détecté.",
+  network: "Reconnaissance vocale indisponible : pas de connexion au service du navigateur." };
+const LISTENING_MESSAGE = "J'écoute… Parlez, puis attendez la fin de votre phrase.";
 
 function renderVatCheck(item) {
   const label = item.vat_check === "mismatch" ? `${VAT_CHECKS.mismatch} ${formatRate(item.announced_vat_pct)}` : VAT_CHECKS[item.vat_check];
@@ -238,18 +244,45 @@ function renderSkippedQuotes(quotes) {
   return el("p", { className: "note", textContent: `Devis non retenus, la TVA annoncée est différente : ${list.join(", ")}.` });
 }
 
+function renderAnswerDetails(answer) {
+  return el("details", { className: "detail-reponse" }, el("summary", { textContent: "Pourquoi ? Voir le détail" }),
+    ...answer.items.map(renderAnswerItem), ...answer.out_of_catalogue.map(renderOutOfCatalogue),
+    ...(answer.skipped_quotes.length ? [renderSkippedQuotes(answer.skipped_quotes)] : []));
+}
+
 function renderAnswer(answer) {
   const hasLines = answer.items.length || answer.out_of_catalogue.length;
-  const parts = !answer.understood || !hasLines
-    ? [el("p", { className: "texte-reponse", textContent: answer.answer })]
-    : [...answer.items.map(renderAnswerItem), ...answer.out_of_catalogue.map(renderOutOfCatalogue),
-      ...(answer.skipped_quotes.length ? [renderSkippedQuotes(answer.skipped_quotes)] : []),
-      ...answer.notes.map(n => el("p", { className: "note", textContent: n }))];
-  return el("div", {}, ...parts, el("p", { className: "note", textContent: UNDERSTANDING_NOTES[answer.understanding] }));
+  const conclusion = answer.understood ? answer.short_answer : answer.answer;
+  return el("div", {},
+    el("p", { className: "texte-reponse conclusion", textContent: conclusion }),
+    hasLines ? renderAnswerDetails(answer) : "",
+    ...(answer.understood ? answer.notes.map(n => el("p", { className: "note", textContent: n })) : []),
+    el("p", { className: "note", textContent: UNDERSTANDING_NOTES[answer.understanding] }));
+}
+
+function setupVoiceInput(form, input) {
+  const micro = $("question-micro"), info = $("question-voix-info");
+  if (!SpeechRecognitionApi) return;
+  const recognition = new SpeechRecognitionApi();
+  recognition.lang = SPEECH_LANG;
+  recognition.interimResults = false;
+  const setListening = listening => {
+    micro.setAttribute("aria-pressed", String(listening));
+    micro.title = listening ? "Arrêter l'écoute" : "Parler";
+  };
+  micro.hidden = false;
+  micro.addEventListener("click", () => micro.getAttribute("aria-pressed") === "true" ? recognition.stop() : recognition.start());
+  recognition.addEventListener("start", () => { info.textContent = LISTENING_MESSAGE; setListening(true); });
+  recognition.addEventListener("end", () => {
+    if (info.textContent === LISTENING_MESSAGE) info.textContent = "";
+    setListening(false);
+  });
+  recognition.addEventListener("result", ev => { input.value = ev.results[0][0].transcript; form.requestSubmit(); });
+  recognition.addEventListener("error", ev => { info.textContent = MICRO_ERRORS[ev.error] ?? `Micro indisponible (${ev.error}).`; });
 }
 
 function setupQuestionThread() {
-  const thread = $("fil-question"), form = $("form-question"), input = $("question-texte"), button = form.querySelector("button");
+  const thread = $("fil-question"), form = $("form-question"), input = $("question-texte"), button = form.querySelector("button[type=submit]");
   const ask = async question => {
     const asked = el("li", { className: "bulle bulle--moi", textContent: question });
     thread.append(asked);
@@ -276,6 +309,7 @@ function setupQuestionThread() {
     input.value = "";
     ask(question);
   });
+  setupVoiceInput(form, input);
   $("exemples-question").replaceChildren(...EXAMPLE_QUESTIONS.map(q => {
     const b = el("button", { type: "button", textContent: q });
     b.addEventListener("click", () => ask(q));
