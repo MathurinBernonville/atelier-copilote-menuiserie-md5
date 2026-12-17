@@ -9,6 +9,7 @@ from app.graph_paths import Direction, UnknownNodeError, find_paths
 from app.llm_understanding import ChatSender, LlmSettings, UnderstandingMode, understand_question
 from app.question_entities import DEFAULT_OUT_OF_CATALOGUE_REASON, Entities
 from app.rules import Decision, decider_tva, famille
+from app.supplier_answer import SupplierItem, answer_suppliers, describe_supplier_details, is_supplier_question
 
 
 class VatCheck(StrEnum):
@@ -68,6 +69,7 @@ class Answer(BaseModel):
     items: list[AnswerItem]
     out_of_catalogue: list[OutOfCatalogueItem]
     skipped_quotes: list[SkippedQuote]
+    suppliers: list[SupplierItem] = []
     notes: list[str]
 
 
@@ -310,10 +312,29 @@ def compose_text(short_answer: str, details: str) -> str:
     return f"{short_answer}\n\nDétails :\n{details}" if details else short_answer
 
 
+def products_of_clients(con: sqlite3.Connection, client_ids: list[str]) -> list[str]:
+    refs = [ref for client_id in client_ids for quote in quotes_of_client(con, client_id) for ref in quote.products]
+    return list(dict.fromkeys(refs))
+
+
+def answer_supplier_question(con: sqlite3.Connection, question: str, entities: Entities, today: date,
+                             understanding_mode: UnderstandingMode, notes: list[str]) -> Answer:
+    product_refs = [p.ref for p in entities.products] or products_of_clients(con, entities.client_ids)
+    suppliers = answer_suppliers(con, product_refs, entities.supplier_ids, today)
+    for item in suppliers:
+        ensure_nodes_exist(con, item.path)
+    short_answer = "\n".join(item.short_answer for item in suppliers)
+    return Answer(question=question, understood=True, understanding=understanding_mode, short_answer=short_answer,
+                  answer=compose_text(short_answer, "\n".join([describe_supplier_details(suppliers)] + notes)),
+                  items=[], out_of_catalogue=[], skipped_quotes=[], suppliers=suppliers, notes=notes)
+
+
 def answer_question(con: sqlite3.Connection, question: str, today: date, settings: LlmSettings | None = None,
                     send: ChatSender | None = None) -> Answer:
     understanding = understand_question(con, question, today, settings, send)
     entities = understanding.entities
+    if is_supplier_question(question):
+        return answer_supplier_question(con, question, entities, today, understanding.mode, understanding.notes)
     understood = bool(entities.client_ids or entities.products or entities.out_of_catalogue)
     if not understood:
         return Answer(question=question, understood=False, understanding=understanding.mode,

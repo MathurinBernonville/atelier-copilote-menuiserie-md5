@@ -5,7 +5,7 @@ const API = window.API_URL || "";
 const STATUTS = { signe: "Signé", envoye: "Envoyé", en_attente: "En attente", relance: "Relancé",
   a_refaire: "À refaire", perdu: "Perdu", a_chiffrer: "À chiffrer", inconnu: "Statut inconnu" };
 const A_SUIVRE = ["envoye", "en_attente", "relance", "a_refaire"];
-const VUES = { tableau: "Tableau de bord", alertes: "Alertes", predevis: "Pré-devis", tva: "Question TVA", devis: "Devis" };
+const VUES = { tableau: "Tableau de bord", alertes: "Alertes", predevis: "Pré-devis", tva: "Référentiel", devis: "Devis" };
 
 const nombre = new Intl.NumberFormat("fr-FR");
 const euros = n => n == null ? "n/c" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
@@ -191,10 +191,13 @@ function vueTva(produits) {
 
 /* ---------- Question au référentiel ---------- */
 const EXAMPLE_QUESTIONS = ["Mme Chauvin, j'ai mis 20 %, c'est bon ?", "la baie des gaudain c'est à combien de tva",
-  "fenêtres PVC dans une maison construite en 1975"];
+  "fenêtres PVC dans une maison construite en 1975", "Quel fournisseur a un accord actif ?",
+  "Qui fournit la baie alu ?", "L'accord avec Millet est-il encore valable ?"];
 const VAT_CHECKS = { match: "✅ Conforme au devis", mismatch: "⚠️ Écart : le devis annonce", missing: "TVA absente du devis" };
 const ITEM_STATUSES = { confirmed: ["confirme", "Confirmé"], to_check: ["a_verifier", "À vérifier"] };
-const UNDERSTANDING_NOTES = { llm: "Question comprise par le LLM, taux calculés par les règles du référentiel.",
+const AGREEMENT_STATUSES = { active: ["confirme", "Accord actif"], expired: ["a_verifier", "Accord expiré"],
+  inactive: ["a_verifier", "Accord inactif"], none: ["a_verifier", "Sans accord"] };
+const UNDERSTANDING_NOTES = { llm: "Question comprise par le LLM, réponse calculée à partir du référentiel.",
   rules: "Question comprise par les règles, sans LLM." };
 const formatRate = n => virgule(n) + " %";
 const SPEECH_LANG = "fr-FR";
@@ -239,6 +242,25 @@ function renderOutOfCatalogue(item) {
     el("p", { className: "source", textContent: `${item.quote_id ? `Devis ${item.quote_id}. ` : ""}${item.reason} Aucun taux proposé.` }));
 }
 
+function describeAgreementFacts(item) {
+  const facts = [`Fournisseur : ${item.supplier}`];
+  if (item.discount_pct != null) facts.push(`remise ${formatRate(item.discount_pct)}`);
+  if (item.end_date) facts.push(`fin le ${new Date(item.end_date).toLocaleDateString("fr-FR")}`);
+  if (item.days_left != null && item.days_left >= 0) facts.push(`${item.days_left} j restants`);
+  return facts.join(" · ");
+}
+
+function renderSupplier(item) {
+  const [statusClass, statusLabel] = AGREEMENT_STATUSES[item.agreement_status];
+  return el("article", { className: "ligne-reponse" },
+    el("div", { className: "ligne-reponse-tete" },
+      el("strong", { textContent: item.product_label ?? item.supplier }),
+      el("span", { className: "pastille " + statusClass, textContent: statusLabel })),
+    el("p", { className: "source", textContent: describeAgreementFacts(item) }),
+    renderPath(item.path),
+    el("p", { className: "citation", textContent: `Source : ${item.source}` }));
+}
+
 function renderSkippedQuotes(quotes) {
   const list = quotes.map(q => `${q.quote_id} (${STATUTS[q.status]}, ${q.announced_vat_pct == null ? "TVA non renseignée" : formatRate(q.announced_vat_pct)})`);
   return el("p", { className: "note", textContent: `Devis non retenus, la TVA annoncée est différente : ${list.join(", ")}.` });
@@ -247,11 +269,12 @@ function renderSkippedQuotes(quotes) {
 function renderAnswerDetails(answer) {
   return el("details", { className: "detail-reponse" }, el("summary", { textContent: "Pourquoi ? Voir le détail" }),
     ...answer.items.map(renderAnswerItem), ...answer.out_of_catalogue.map(renderOutOfCatalogue),
+    ...answer.suppliers.map(renderSupplier),
     ...(answer.skipped_quotes.length ? [renderSkippedQuotes(answer.skipped_quotes)] : []));
 }
 
 function renderAnswer(answer) {
-  const hasLines = answer.items.length || answer.out_of_catalogue.length;
+  const hasLines = answer.items.length || answer.out_of_catalogue.length || answer.suppliers.length;
   const conclusion = answer.understood ? answer.short_answer : answer.answer;
   return el("div", {},
     el("p", { className: "texte-reponse conclusion", textContent: conclusion }),

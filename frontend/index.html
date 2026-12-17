@@ -21,7 +21,7 @@
       <a href="#/tableau" data-lien="tableau">Tableau de bord</a>
       <a href="#/alertes" data-lien="alertes">Alertes <span class="compteur" id="nb-alertes" hidden></span></a>
       <a href="#/predevis" data-lien="predevis">Pré-devis</a>
-      <a href="#/tva" data-lien="tva">Question TVA</a>
+      <a href="#/tva" data-lien="tva">Référentiel</a>
       <a href="#/devis" data-lien="devis">Devis</a>
     </nav>
     <p class="rail-pied">Données fictives. Aucun prix ne part chez un client sans votre validation.</p>
@@ -80,7 +80,7 @@
     </section>
 
     <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>
-      <h1 id="titre-tva">Quelle TVA pour ce produit ?</h1>
+      <h1 id="titre-tva">Question au référentiel</h1>
       <div class="panneau conversation">
         <h2 id="titre-question">Posez votre question</h2>
         <div class="exemples" id="exemples-question" aria-label="Exemples de questions"></div>
@@ -97,7 +97,7 @@
           <button type="submit">Demander</button>
         </form>
         <p id="question-voix-info" class="note" role="status"></p>
-        <p class="note">Les taux viennent des règles du référentiel, jamais du LLM. L'historique s'efface au rechargement de la page.</p>
+        <p class="note">Les réponses viennent du référentiel (règles, fournisseurs, accords), jamais du LLM. L'historique s'efface au rechargement de la page.</p>
       </div>
       <h2 class="sous-titre">Ou calculez la TVA d'un produit</h2>
       <div class="tva">

@@ -64,7 +64,7 @@ def detect_clients(con: sqlite3.Connection, text: str) -> list[str]:
 
 def detect_suppliers(con: sqlite3.Connection, text: str) -> list[str]:
     return [node_id for node_id, label in nodes_of_type(con, NodeType.SUPPLIER)
-            if any(contains_word(text, norm(part).strip()) for part in label.split("/"))]
+            if any(contains_word(text, norm(part).split()[0]) for part in label.split("/"))]
 
 
 def is_shutter_without_type(segment: str) -> bool:
