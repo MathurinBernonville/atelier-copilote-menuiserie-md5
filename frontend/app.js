@@ -304,6 +304,26 @@ function setupVoiceInput(form, input) {
   recognition.addEventListener("error", ev => { info.textContent = MICRO_ERRORS[ev.error] ?? `Micro indisponible (${ev.error}).`; });
 }
 
+function setupReferentialTabs() {
+  const tabs = [...document.querySelectorAll('[data-vue="tva"] [role="tab"]')];
+  const select = tab => tabs.forEach(t => {
+    const selected = t === tab;
+    t.setAttribute("aria-selected", String(selected));
+    t.tabIndex = selected ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !selected;
+  });
+  const KEY_STEPS = { ArrowRight: 1, ArrowLeft: -1 };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", ev => {
+      if (!(ev.key in KEY_STEPS)) return;
+      const next = tabs[(i + KEY_STEPS[ev.key] + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+}
+
 function setupQuestionThread() {
   const thread = $("fil-question"), form = $("form-question"), input = $("question-texte"), button = form.querySelector("button[type=submit]");
   const ask = async question => {
@@ -488,6 +508,7 @@ function vuePredevis(notes) {
 /* ---------- Démarrage ---------- */
 route();
 setupQuestionThread();
+setupReferentialTabs();
 Promise.allSettled([get("/dashboard"), get("/alertes"), get("/produits"), get("/devis?limit=500"), get("/planning/ecarts"), get("/devis-anciens"), get("/notes")]).then(([d, a, p, dv, pl, an, nt]) => {
   if (d.status === "fulfilled") { indicateurs(d.value); graphique(d.value.ca_previsionnel_par_mois); $("avertissement").textContent = d.value.avertissement; }
   else { echec($("indicateurs"), d.reason); $("titre-tableau").textContent = "Tableau de bord indisponible"; }

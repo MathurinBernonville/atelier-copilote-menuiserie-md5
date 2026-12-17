@@ -81,6 +81,11 @@
 
     <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>
       <h1 id="titre-tva">Question au référentiel</h1>
+      <div class="onglets" role="tablist" aria-label="Outils du référentiel">
+        <button type="button" role="tab" id="onglet-question" aria-controls="panneau-question" aria-selected="true">Poser une question</button>
+        <button type="button" role="tab" id="onglet-calcul" aria-controls="panneau-calcul" aria-selected="false" tabindex="-1">Calculer la TVA d'un produit</button>
+      </div>
+      <div role="tabpanel" id="panneau-question" aria-labelledby="onglet-question">
       <div class="panneau conversation">
         <h2 id="titre-question">Posez votre question</h2>
         <div class="exemples" id="exemples-question" aria-label="Exemples de questions"></div>
@@ -99,7 +104,8 @@
         <p id="question-voix-info" class="note" role="status"></p>
         <p class="note">Les réponses viennent du référentiel (règles, fournisseurs, accords), jamais du LLM. L'historique s'efface au rechargement de la page.</p>
       </div>
-      <h2 class="sous-titre">Ou calculez la TVA d'un produit</h2>
+      </div>
+      <div role="tabpanel" id="panneau-calcul" aria-labelledby="onglet-calcul" hidden>
       <div class="tva">
         <form id="form-tva" class="panneau">
           <label for="tva-produit">Produit</label>
@@ -112,6 +118,7 @@
         <div class="panneau reponse" id="reponse-tva" aria-live="polite">
           <p class="vide">Choisissez un produit et l'âge du logement. La réponse cite la règle appliquée et dit ce qu'il reste à vérifier.</p>
         </div>
+      </div>
       </div>
     </section>
 

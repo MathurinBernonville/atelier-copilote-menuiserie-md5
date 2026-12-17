@@ -132,6 +132,10 @@ input.qte { width:72px; padding:6px 8px; text-align:right; }
 .barres-valeur { display:block; height:100%; background:#6f6f6b; } .barres li:first-child .barres-valeur { background:var(--metre); }
 .barres-chiffre { font-weight:600; text-align:right; font-variant-numeric:lining-nums tabular-nums; } .barres-aide { color:var(--encre-2); font-size:.8rem; }
 .conversation { margin-bottom:8px; }
+.onglets { display:flex; gap:4px; border-bottom:1px solid var(--trait); margin-bottom:16px; }
+.onglets button { margin:0 0 -1px; background:transparent; color:var(--encre-2); border:0; border-bottom:3px solid transparent; border-radius:0; padding:10px 16px; font-weight:600; }
+.onglets button:hover { background:#f0f0f0; color:var(--encre); }
+.onglets button[aria-selected="true"] { color:var(--encre); border-bottom-color:var(--metre); }
 .exemples { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
 .exemples button { margin:0; background:#fff; color:var(--encre); border:1px solid #b9c1c9; padding:6px 12px; font-weight:500; font-size:.85rem; }
 .exemples button:hover { background:#f0f0f0; }
