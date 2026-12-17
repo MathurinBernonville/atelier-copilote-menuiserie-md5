@@ -278,11 +278,14 @@ def describe_skipped_quotes(skipped: list[SkippedQuote], asked_rate: float | Non
     return f"Devis non retenus car la TVA annoncée n'est pas {format_rate(asked_rate)} : {quotes}."
 
 
-NOT_UNDERSTOOD = ("Je n'ai reconnu ni client ni produit dans la question. Précisez un client (ex. : Gaudin) "
-                  "ou un produit (ex. : baie coulissante alu).")
+NOT_UNDERSTOOD = ("Je réponds seulement aux questions de TVA sur un produit, un client ou un devis, et je n'ai "
+                  "reconnu ni client ni produit ici. Précisez un client (ex. : Gaudin) ou un produit "
+                  "(ex. : baie coulissante alu).")
 
 
 def short_out_of_catalogue_answer(item: OutOfCatalogueItem) -> str:
+    if item.reason != DEFAULT_OUT_OF_CATALOGUE_REASON:
+        return describe_out_of_catalogue(item)
     where = f" (devis {item.quote_id})" if item.quote_id else ""
     return f"{item.label}{where} : pas dans le catalogue de Bruno, aucun taux proposé."
 

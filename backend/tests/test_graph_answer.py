@@ -209,7 +209,25 @@ def test_normal_rate_reason_for_fitting_comes_first():
 
 def test_short_answer_for_out_of_catalogue_product(graph):
     result = ask(graph, "TVA d'un volet battant bois ?")
-    assert result.short_answer == "Volet battant bois : pas dans le catalogue de Bruno, aucun taux proposé."
+    assert result.short_answer == "Volet battant bois : Absent du référentiel, non chiffré. Aucun taux proposé."
+
+
+def test_short_answer_for_out_of_catalogue_item_of_a_quote(graph):
+    result = ask(graph, "Quelle TVA pour les devis des Gaudin ?")
+    assert "Volet battant bois (devis D2026-077) : pas dans le catalogue de Bruno, aucun taux proposé." \
+        in result.short_answer
+
+
+def test_short_answer_gives_the_reason_when_material_is_missing(graph):
+    result = ask(graph, "est ce qu'on a encore des fenetre")
+    assert result.short_answer == "Fenêtre : Matériau non précisé : non chiffrée. Aucun taux proposé."
+    assert "pas dans le catalogue" not in result.short_answer
+
+
+def test_not_understood_message_says_what_can_be_asked(graph):
+    result = ask(graph, "quelles sont nos catalogues de produit")
+    assert result.understood is False
+    assert "seulement aux questions de TVA" in result.short_answer
 
 
 def test_short_answer_when_no_quote_matches(graph):
