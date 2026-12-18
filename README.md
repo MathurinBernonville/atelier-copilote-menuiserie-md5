@@ -5,6 +5,10 @@ alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle.
 
 ## Architecture (état actuel)
 
+![Architecture du copilote d'atelier](docs/architecture.svg)
+
+Version image pour une présentation : `docs/architecture.png`.
+
 ```
 data/raw/            fichiers sources de Bruno, fictifs : suivi des devis, compta, référentiel, planning des poses,
                      notes de chantier (notes/), anciens devis PDF (anciens_devis/), compléments Sw
