@@ -69,7 +69,16 @@
           <label for="note-choix">Note de visite</label>
           <select id="note-choix"></select>
           <label for="note-texte">Texte de la note</label>
-          <textarea id="note-texte" rows="9" spellcheck="false"></textarea>
+          <span class="champ-dictee">
+            <textarea id="note-texte" rows="9" spellcheck="false"></textarea>
+            <button type="button" id="note-micro" class="micro" aria-label="Dicter la note à voix haute" title="Dicter la note" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+          </span>
+          <p id="note-voix-info" class="note" role="status"></p>
+          <label for="note-pdf">Ou importer un PDF de notes</label>
+          <input id="note-pdf" type="file" accept="application/pdf">
+          <p id="note-pdf-info" class="note" role="status">PDF contenant du texte, 5 Mo maximum. Les scans et photos ne sont pas lus.</p>
           <button type="submit">Analyser la note</button>
         </form>
         <div class="panneau" id="zone-fiche" aria-live="polite">
@@ -77,6 +86,10 @@
         </div>
       </div>
       <div class="panneau brouillon" id="zone-brouillon" hidden aria-live="polite"></div>
+      <div class="panneau valides" id="panneau-valides" hidden>
+        <h2>Devis validés</h2>
+        <ul class="liste-valides" id="liste-valides"></ul>
+      </div>
     </section>
 
     <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>

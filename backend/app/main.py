@@ -1,14 +1,17 @@
+import hmac
 import json
+import os
 import re
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import chiffrage, config, db, extraction, rules
-from . import graph_answer, llm_groq, llm_understanding
+from . import alertes_traitees, devis_pdf, devis_valides, graph_answer, llm_groq, llm_understanding, notes_pdf
 from .schemas_predevis import ExtractionPreDevis
 from etl.clean_devis import STATUTS_EN_COURS
 
@@ -74,8 +77,7 @@ def liste_devis(statut: str | None = None, limit: int = Query(100, le=500)):
     return q("SELECT * FROM devis ORDER BY date DESC LIMIT ?", limit)
 
 
-@app.get("/alertes")
-def alertes():
+def calculer_alertes():
     t = aujourdhui()
     out = []
     for f in q("SELECT * FROM fournisseurs WHERE date_fin_accord IS NOT NULL"):
@@ -103,7 +105,51 @@ def alertes():
                         "ecart_pct": o["ecart_pct"], "poses": o["poses"],
                         "message": f"{o['ouvrage']} : {o['h_reelles']:g} h réelles pour {o['h_prevues']:g} h prévues "
                                    f"(+{ec} % sur {o['poses']} poses)."})
-    return {"date_reference": t.isoformat(), "total": len(out), "alertes": out}
+    return t, out
+
+
+TYPES_ALERTE = {"accord_expire", "accord_bientot_expire", "devis_sans_reponse", "devis_sans_attestation",
+                "heures_pose_depassees"}
+
+
+@app.get("/alertes")
+def alertes():
+    """Alertes à traiter, plus la liste de celles que Bruno a marquées comme traitées."""
+    t, out = calculer_alertes()
+    suivi = alertes_traitees.toutes()
+    a_traiter, traitees = [], []
+    for a in out:
+        s = suivi.get(alertes_traitees.cle(a["type"], a["cible"]))
+        (traitees if s else a_traiter).append({**a, "traitement": s} if s else a)
+    return {"date_reference": t.isoformat(), "total": len(a_traiter), "alertes": a_traiter,
+            "nb_traitees": len(traitees), "traitees": traitees}
+
+
+class TraitementAlerte(BaseModel):
+    type: str
+    cible: str = Field(min_length=1, max_length=120)
+    commentaire: str = Field(default="", max_length=300)
+
+
+def _alerte_existante(t: TraitementAlerte):
+    if t.type not in TYPES_ALERTE:
+        raise HTTPException(422, f"Type d'alerte inconnu : {t.type}")
+    _, out = calculer_alertes()
+    if not any(a["type"] == t.type and a["cible"] == t.cible for a in out):
+        raise HTTPException(404, "Cette alerte n'existe pas (ou plus).")
+
+
+@app.post("/alertes/traiter")
+def traiter_alerte(t: TraitementAlerte):
+    _alerte_existante(t)
+    return alertes_traitees.marquer(t.type, t.cible, t.commentaire.strip(), aujourdhui())
+
+
+@app.post("/alertes/rouvrir")
+def rouvrir_alerte(t: TraitementAlerte):
+    if not alertes_traitees.rouvrir(t.type, t.cible):
+        raise HTTPException(404, "Cette alerte n'était pas marquée comme traitée.")
+    return {"rouverte": True}
 
 
 def ecarts_planning():
@@ -177,6 +223,74 @@ def extraire_note(note: NoteChantier, mode: str = "regles"):
     clients = [r["client"] for r in q("SELECT client FROM devis WHERE client IS NOT NULL UNION "
                                       "SELECT client FROM planning WHERE client IS NOT NULL")]
     return extraction.extraire(note.texte, produits, clients, aujourdhui())
+
+
+@app.post("/notes/importer-pdf")
+async def importer_pdf(request: Request):
+    """Lit le texte d'un PDF de notes (corps = le PDF). Le texte est ensuite relu puis analysé par l'utilisateur."""
+    if int(request.headers.get("content-length") or 0) > notes_pdf.TAILLE_MAX:
+        raise HTTPException(413, "PDF trop volumineux (5 Mo maximum).")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Aucun fichier reçu.")
+    if len(data) > notes_pdf.TAILLE_MAX:
+        raise HTTPException(413, "PDF trop volumineux (5 Mo maximum).")
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(415, "Ce fichier n'est pas un PDF.")
+    try:
+        return notes_pdf.extraire_texte(data)
+    except notes_pdf.PdfIllisible as e:
+        raise HTTPException(422, str(e))
+
+
+class DemandeValidation(BaseModel):
+    fiche: chiffrage.FicheChantier
+    avertissements_pris_en_compte: bool = False
+    ouvrages_non_chiffres: list[str] = Field(default_factory=list, max_length=20)
+    code: str | None = Field(default=None, max_length=100)
+
+
+@app.get("/devis-valides/config")
+def config_validation():
+    return {"code_requis": bool(os.getenv("VALIDATION_CODE"))}
+
+
+@app.post("/devis-valides")
+def valider_devis(demande: DemandeValidation):
+    """Bruno valide un devis. Le serveur recalcule le chiffrage : les montants ne viennent jamais du navigateur."""
+    attendu = os.getenv("VALIDATION_CODE")
+    if attendu and not hmac.compare_digest((demande.code or "").encode(), attendu.encode()):
+        raise HTTPException(403, "Code de validation incorrect.")
+    if demande.fiche.age_logement_ans is None:
+        raise HTTPException(409, "Âge du logement requis : sans lui la TVA est provisoire, le devis ne peut pas être validé.")
+    resultat = pre_devis(demande.fiche)
+    if resultat["avertissements"] and not demande.avertissements_pris_en_compte:
+        raise HTTPException(409, "Des points restent à vérifier : prenez-en connaissance avant de valider.")
+    ouvrages = [o.strip()[:120] for o in demande.ouvrages_non_chiffres if o.strip()]
+    return devis_valides.valider(demande.fiche.model_dump(), resultat, ouvrages, "Bruno", aujourdhui())
+
+
+@app.get("/devis-valides")
+def liste_devis_valides():
+    return devis_valides.lister()
+
+
+@app.get("/devis-valides/{numero}")
+def un_devis_valide(numero: str):
+    dv = devis_valides.lire(numero)
+    if not dv:
+        raise HTTPException(404, f"Devis validé inconnu : {numero}")
+    return dv
+
+
+@app.get("/devis-valides/{numero}/pdf")
+def pdf_devis_valide(numero: str):
+    """Le PDF n'existe que pour un devis validé."""
+    dv = devis_valides.lire(numero)
+    if not dv:
+        raise HTTPException(404, f"Devis validé inconnu : {numero}")
+    return Response(devis_pdf.generer(dv), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="Devis_{numero}.pdf"'})
 
 
 @app.post("/predevis/extraire", response_model=ExtractionPreDevis)

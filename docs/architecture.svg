@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 640" width="1100" height="640" font-family="Open Sans, Arial, sans-serif" role="img" aria-labelledby="t d" xmlns:c2pa="http://c2pa.org/manifest">
+  <title id="t">Architecture du copilote d'atelier Menuiserie MD5</title>
+  <desc id="d">Les fichiers de Bruno alimentent un ETL puis une base SQLite de référence. L'API FastAPI chiffre un pré-devis de façon déterministe, Bruno le valide, puis un PDF est généré. Le LLM est facultatif et ne calcule jamais un prix.</desc>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222221"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a6a66"/></marker>
+  </defs>
+  <style>
+    .b { fill:#f0f0f0; stroke:#222221; stroke-width:1.4; }
+    .h { fill:#fff1e6; stroke:#F26100; stroke-width:2; }
+    .c { fill:#fafafa; stroke:#b9c1c9; stroke-width:1.2; }
+    .l { fill:#fff; stroke:#6a6a66; stroke-width:1.4; stroke-dasharray:6 4; }
+    .t { font-size:13px; fill:#222221; } .s { font-size:12px; fill:#414B5A; } .k { font-size:13.5px; font-weight:700; fill:#222221; }
+    .a { stroke:#222221; stroke-width:1.5; fill:none; } .d { stroke:#6a6a66; stroke-width:1.5; stroke-dasharray:6 4; fill:none; }
+  </style>
+
+  <rect class="b" x="20" y="16" width="1060" height="54" rx="6"/>
+  <text class="k" x="550" y="38" text-anchor="middle">Interface web, servie par l'API</text>
+  <text class="s" x="550" y="57" text-anchor="middle">tableau de bord · pré-devis · dictée vocale du navigateur · import d'un PDF de notes · devis validés</text>
+  <path class="a" d="M650 70V110" marker-start="url(#f)" marker-end="url(#f)"/>
+
+  <rect class="c" x="230" y="110" width="850" height="250" rx="8"/>
+  <text class="k" x="246" y="132">API FastAPI</text>
+
+  <rect class="b" x="250" y="150" width="170" height="84" rx="6"/>
+  <text class="k" x="335" y="174" text-anchor="middle">1. Extraction</text>
+  <text class="s" x="335" y="193" text-anchor="middle">de la note, par règles</text>
+  <text class="s" x="335" y="210" text-anchor="middle">fiche à relire</text>
+
+  <rect class="b" x="460" y="150" width="170" height="84" rx="6"/>
+  <text class="k" x="545" y="174" text-anchor="middle">2. Chiffrage</text>
+  <text class="s" x="545" y="193" text-anchor="middle">TVA, RGE, remises</text>
+  <text class="s" x="545" y="210" text-anchor="middle">déterministe, sans LLM</text>
+
+  <rect class="h" x="670" y="150" width="170" height="84" rx="6"/>
+  <text class="k" x="755" y="174" text-anchor="middle">3. Validation</text>
+  <text class="s" x="755" y="193" text-anchor="middle">par Bruno</text>
+  <text class="s" x="755" y="210" text-anchor="middle">le serveur recalcule</text>
+
+  <rect class="b" x="880" y="150" width="170" height="84" rx="6"/>
+  <text class="k" x="965" y="174" text-anchor="middle">4. Devis PDF</text>
+  <text class="s" x="965" y="193" text-anchor="middle">uniquement si validé</text>
+  <text class="s" x="965" y="210" text-anchor="middle">sans marge ni prix d'achat</text>
+
+  <path class="a" d="M420 192H458" marker-end="url(#f)"/><path class="a" d="M630 192H668" marker-end="url(#f)"/><path class="a" d="M840 192H878" marker-end="url(#f)"/>
+
+  <rect class="b" x="250" y="268" width="390" height="70" rx="6"/>
+  <text class="k" x="445" y="292" text-anchor="middle">Tableau de bord et alertes</text>
+  <text class="s" x="445" y="312" text-anchor="middle">devis, accords, poses plus longues que prévu</text>
+  <text class="s" x="445" y="328" text-anchor="middle">alertes traitées avec un commentaire</text>
+
+  <rect class="b" x="680" y="268" width="370" height="70" rx="6"/>
+  <text class="k" x="865" y="292" text-anchor="middle">Question au référentiel</text>
+  <text class="s" x="865" y="312" text-anchor="middle">parcours du graphe de connaissances</text>
+  <text class="s" x="865" y="328" text-anchor="middle">règle, source et chemin cités</text>
+
+  <rect class="l" x="20" y="150" width="190" height="130" rx="6"/>
+  <text class="k" x="115" y="174" text-anchor="middle">LLM Groq, facultatif</text>
+  <text class="s" x="115" y="196" text-anchor="middle">comprend la question</text>
+  <text class="s" x="115" y="212" text-anchor="middle">du référentiel ; extrait une</text>
+  <text class="s" x="115" y="228" text-anchor="middle">fiche (API prête, pas encore</text>
+  <text class="s" x="115" y="244" text-anchor="middle">branchée à l'écran)</text>
+  <text class="s" x="115" y="266" text-anchor="middle" font-weight="700">ne calcule jamais un prix</text>
+  <path class="d" d="M210 192H248" marker-end="url(#g)"/>
+  <path class="d" d="M115 280V382H865V340" marker-end="url(#g)"/>
+
+  <rect class="b" x="20" y="430" width="200" height="110" rx="6"/>
+  <text class="k" x="120" y="454" text-anchor="middle">Fichiers de Bruno</text>
+  <text class="s" x="120" y="473" text-anchor="middle">fictifs, dossier data/raw</text>
+  <text class="s" x="120" y="491" text-anchor="middle">suivi des devis, référentiel,</text>
+  <text class="s" x="120" y="507" text-anchor="middle">planning, notes de chantier,</text>
+  <text class="s" x="120" y="523" text-anchor="middle">anciens devis PDF</text>
+  <path class="a" d="M220 485H260" marker-end="url(#f)"/>
+
+  <rect class="b" x="262" y="455" width="150" height="60" rx="6"/>
+  <text class="k" x="337" y="481" text-anchor="middle">ETL Python</text>
+  <text class="s" x="337" y="499" text-anchor="middle">nettoyage, contrôles</text>
+  <path class="a" d="M412 485H452" marker-end="url(#f)"/>
+
+  <path class="b" d="M454 442a110 12 0 0 1 220 0v90a110 12 0 0 1-220 0z"/>
+  <path class="b" d="M454 442a110 12 0 0 0 220 0" />
+  <text class="k" x="564" y="478" text-anchor="middle">SQLite de référence</text>
+  <text class="s" x="564" y="497" text-anchor="middle">produits, règles, devis,</text>
+  <text class="s" x="564" y="513" text-anchor="middle">planning, graphe</text>
+  <path class="a" d="M564 418V362" marker-end="url(#f)"/>
+  <text class="s" x="574" y="400">lecture</text>
+
+  <path class="b" d="M786 442a145 12 0 0 1 290 0v90a145 12 0 0 1-290 0z"/>
+  <path class="b" d="M786 442a145 12 0 0 0 290 0" />
+  <text class="k" x="931" y="478" text-anchor="middle">SQLite de travail, séparée</text>
+  <text class="s" x="931" y="497" text-anchor="middle">devis validés, alertes traitées</text>
+  <text class="s" x="931" y="513" text-anchor="middle">non effacée à la reconstruction</text>
+  <path class="a" d="M931 418V362" marker-start="url(#f)" marker-end="url(#f)"/>
+  <text class="s" x="941" y="400">lecture, écriture</text>
+
+  <line x1="20" y1="578" x2="1080" y2="578" stroke="#d6d6d6"/>
+  <text class="t" x="20" y="600"><tspan font-weight="700">Règle du projet :</tspan> le LLM ne calcule jamais un prix, une TVA ni une main-d'œuvre.</text>
+  <text class="s" x="20" y="620">Tout passe par SQLite, le graphe et rules.py. Aucun prix ne part sans validation de Bruno. Trait plein : données et appels. Pointillés : LLM facultatif.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo0YWQxODRlMy1iMTg4LTQ0ODAtODY1My0wMWM3NzA2MzE4OGQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLkF9Nw/ea0b4AMdEi29qBwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozNGVkYzVlYS1hNWY5LTQxMjItYWQ1MC04ZmIzMTk1ZWQ3NDdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoa67s0HGVw7DgWekV9eeFIQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggXrM+7CRxyXS0+cyDyq6+YRKnbW1WjQ1N3TK4T+1yjoCkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaMZHx+OUMTpfofgMUeImsH8AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICGSJ8vovjmnWMXpvOBR4bau3Cs5pFwVaX7JCnHOvj76ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRvcZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjRhZDE4NGUzLWIxODgtNDQ4MC04NjUzLTAxYzc3MDYzMTg4ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjk2YTdkNDhkLTgzZjktNDA0Yy05NzE3LTE2MGFmNGFhM2JhMHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBesz7sJHHJdLT5zIPKrr5hEqdtbVaNDU3dMrhP7XKOgKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggIzwKKFvK5MRASnlFqhYleIJeN7cZyGgFrv+Ts8xG/DSiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggtT//tg3WGsufnmx1GNtrVQ4iPvKOHh9k6gXKbqtp54Z0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQB6KaLjyu3qszfhgGqUCcDmcxsxN2hUcOCH5sPWvrPAj6Lptn7L6PIpw8nJ9W6T8WDrrqD6A0Q5EmWTktQtdf2Y=</c2pa:manifest></metadata></svg>

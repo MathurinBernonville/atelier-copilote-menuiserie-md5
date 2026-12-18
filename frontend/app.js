@@ -25,8 +25,15 @@ async function get(chemin) {
 }
 async function post(chemin, corps) {
   const r = await fetch(API + chemin, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
-  if (!r.ok) throw new Error(`${chemin} : erreur ${r.status}`);
+  if (!r.ok) throw await erreurServeur(r, chemin);
   return r.json();
+}
+async function erreurServeur(r, chemin) {
+  let detail = null;
+  try { detail = (await r.json()).detail; } catch (e) { /* corps non JSON */ }
+  const e = new Error(typeof detail === "string" ? detail : `${chemin} : erreur ${r.status}`);
+  e.status = r.status; e.message_serveur = typeof detail === "string" ? detail : null;
+  return e;
 }
 const virgule = n => String(n).replace(".", ",");
 const eurosPrecis = n => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(n);
@@ -141,9 +148,10 @@ function priorites(alertes) {
 function vueAlertes(alertes) {
   const nb = $("nb-alertes"); nb.textContent = alertes.total; nb.hidden = alertes.total === 0;
   const zone = $("zone-alertes");
-  if (!alertes.total) { zone.replaceChildren(el("p", { className: "vide", textContent: "Aucune alerte. Les accords et les devis sont à jour." })); return; }
+  const traitees = blocTraitees(alertes);
+  if (!alertes.total) { zone.replaceChildren(el("p", { className: "vide", textContent: alertes.nb_traitees ? "Toutes les alertes sont traitées." : "Aucune alerte. Les accords et les devis sont à jour." }), traitees); return; }
   const groupe = (titre, sous, items, ligne) => items.length ? el("div", { className: "groupe" },
-    el("h2", {}, titre, el("small", { textContent: sous })), el("ul", { className: "liste" }, ...items.map(ligne))) : "";
+    el("h2", {}, titre, el("small", { textContent: sous })), el("ul", { className: "liste" }, ...items.map(x => avecAction(ligne(x), x)))) : "";
   const accords = alertes.alertes.filter(a => a.type.startsWith("accord")).sort((a, b) => a.jours - b.jours);
   const devis = alertes.alertes.filter(a => a.type === "devis_sans_reponse").sort((a, b) => b.jours - a.jours);
   const attest = alertes.alertes.filter(a => a.type === "devis_sans_attestation");
@@ -161,7 +169,48 @@ function vueAlertes(alertes) {
       el("div", { className: "delai" }, "+" + virgule(a.ecart_pct) + " %", el("small", { textContent: "d'heures" })))),
     groupe("Devis sans réponse", "plus de 10 jours, les plus anciens d'abord", devis, a => el("li", { className: "ligne " + a.gravite },
       el("div", {}, el("div", { className: "qui", textContent: a.client || "Client inconnu" }), el("div", { className: "quoi", textContent: `Devis ${a.cible}` })),
-      el("div", { className: "delai" }, String(a.jours), el("small", { textContent: "jours" })))));
+      el("div", { className: "delai" }, String(a.jours), el("small", { textContent: "jours" })))),
+    traitees);
+}
+
+/* Traitement d'une alerte : Bruno la marque comme traitée, avec un commentaire. Elle sort de la liste et de l'accueil. */
+async function rechargerAlertes() {
+  const al = await get("/alertes");
+  accueil(al); priorites(al); vueAlertes(al);
+}
+
+function avecAction(li, a) {
+  const message = el("p", { className: "validation-message", role: "alert" });
+  const commentaire = el("input", { type: "text", maxLength: 300, placeholder: "Ce qui a été fait (facultatif)", ariaLabel: "Commentaire" });
+  const ok = el("button", { type: "button", textContent: "Marquer comme traitée" });
+  const formulaire = el("div", { className: "traitement", hidden: true }, commentaire, ok, message);
+  const ouvrir = el("button", { type: "button", className: "lien-bouton", textContent: "Traiter" });
+  ouvrir.addEventListener("click", () => { formulaire.hidden = !formulaire.hidden; if (!formulaire.hidden) commentaire.focus(); });
+  ok.addEventListener("click", async () => {
+    ok.disabled = true; message.textContent = "";
+    try { await post("/alertes/traiter", { type: a.type, cible: a.cible, commentaire: commentaire.value }); await rechargerAlertes(); }
+    catch (e) { message.textContent = e.message_serveur || "Enregistrement impossible pour le moment."; ok.disabled = false; }
+  });
+  li.append(el("div", { className: "ligne-action" }, ouvrir), formulaire);
+  return li;
+}
+
+function blocTraitees(al) {
+  if (!al.nb_traitees) return "";
+  return el("details", { className: "traitees" },
+    el("summary", { textContent: `Alertes traitées (${al.nb_traitees})` }),
+    el("ul", { className: "liste" }, ...al.traitees.map(a => {
+      const rouvrir = el("button", { type: "button", className: "lien-bouton", textContent: "Rouvrir" });
+      rouvrir.addEventListener("click", async () => {
+        rouvrir.disabled = true;
+        try { await post("/alertes/rouvrir", { type: a.type, cible: a.cible }); await rechargerAlertes(); } catch (e) { rouvrir.disabled = false; }
+      });
+      const t = a.traitement;
+      return el("li", { className: "ligne ligne--traitee" },
+        el("div", {}, el("div", { className: "qui", textContent: a.client ? `${a.cible}, ${a.client}` : a.cible }), el("div", { className: "quoi", textContent: a.message }),
+          el("div", { className: "quoi", textContent: `Traitée le ${new Date(t.date_traitement).toLocaleDateString("fr-FR")} par ${t.par}${t.commentaire ? " : " + t.commentaire : ""}` })),
+        el("div", { className: "delai" }, rouvrir));
+    })));
 }
 
 /* ---------- TVA ---------- */
@@ -461,7 +510,7 @@ function vuePredevis(notes) {
       const body = { client: f.client, age_logement_ans: age.value === "" ? null : Number(age.value), local_pro: false,
         depose_totale: $("f-depose").checked, etage_sans_ascenseur: $("f-etage").checked, hyper_centre: $("f-centre").checked,
         lignes: Object.entries(produits).map(([produit, quantite]) => ({ produit, quantite })) };
-      try { afficherBrouillon(await post("/pre-devis/chiffrer", body), x); } catch (e) { echec(brouillon, e); brouillon.hidden = false; }
+      try { afficherBrouillon(await post("/pre-devis/chiffrer", body), x, body); } catch (e) { echec(brouillon, e); brouillon.hidden = false; }
     });
     zoneFiche.replaceChildren(
       el("h2", { textContent: `Fiche proposée pour ${f.client || "client à préciser"}` }),
@@ -476,7 +525,7 @@ function vuePredevis(notes) {
     zoneFiche.dataset.budget = x.budget_max ?? "";
   }
 
-  function afficherBrouillon(r, x) {
+  function afficherBrouillon(r, x, corps) {
     brouillon.hidden = false;
     const budget = x.budget_max;
     const reste = x.ouvrages_non_chiffres ? " Des ouvrages non chiffrés s'y ajouteront." : "";
@@ -500,9 +549,90 @@ function vuePredevis(notes) {
           : `Le total TTC reste sous le budget annoncé de ${eurosPrecis(budget)}.`) + reste })] : []),
       ...(r.avertissements.length ? [el("h3", { textContent: "À vérifier avant d'annoncer ce prix" }), el("ul", {}, ...r.avertissements.map(t => el("li", { textContent: t })))] : []),
       ...(r.mentions_obligatoires.length ? [el("h3", { textContent: "Mentions à faire figurer sur le devis" }), el("ul", {}, ...r.mentions_obligatoires.map(t => el("li", { textContent: t })))] : []),
-      el("h3", { textContent: "Hypothèses du calcul, à valider" }), el("ul", {}, ...r.hypotheses.map(t => el("li", { textContent: t }))));
+      el("h3", { textContent: "Hypothèses du calcul, à valider" }), el("ul", {}, ...r.hypotheses.map(t => el("li", { textContent: t }))),
+      blocValidation(r, x, corps));
     brouillon.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  function blocValidation(r, x, corps) {
+    const nonChiffres = x.lignes_extraites.filter(l => !l.produit).map(l => `${l.quantite} × ${l.designation}`);
+    const zone = el("div", { className: "validation" }, el("h2", { textContent: "Validation par Bruno" }));
+    const message = el("p", { className: "validation-message", role: "alert" });
+    const accuse = el("input", { type: "checkbox", id: "v-accuse" });
+    const code = el("input", { type: "password", id: "v-code", autocomplete: "off", ariaLabel: "Code de validation" });
+    const champCode = el("div", { hidden: true }, el("label", { htmlFor: "v-code", textContent: "Code de validation" }), code);
+    const bouton = el("button", { type: "button", textContent: "Valider ce devis" });
+    zone.append(
+      el("p", { className: "note", textContent: "Le PDF du devis n'est téléchargeable qu'après cette validation. Le serveur recalcule les montants au moment de valider." }),
+      ...(r.avertissements.length ? [el("label", { className: "coche" }, accuse, "J'ai pris connaissance des points à vérifier ci-dessus.")] : []),
+      ...(nonChiffres.length ? [el("p", { className: "budget reserve", textContent: `Non inclus dans ce devis : ${nonChiffres.join(" ; ")}. Ils seront mentionnés sur le PDF.` })] : []),
+      champCode, bouton, message);
+    get("/devis-valides/config").then(c => { champCode.hidden = !c.code_requis; }).catch(() => {});
+    bouton.addEventListener("click", async () => {
+      message.textContent = "";
+      if (r.avertissements.length && !accuse.checked) { message.textContent = "Cochez la case pour confirmer que vous avez lu les points à vérifier."; return; }
+      bouton.disabled = true;
+      try {
+        const dv = await post("/devis-valides", { fiche: corps, avertissements_pris_en_compte: accuse.checked, ouvrages_non_chiffres: nonChiffres, code: code.value || null });
+        zone.replaceChildren(el("div", { className: "bandeau bandeau--ok" }, el("strong", { textContent: `Devis ${dv.numero} validé.` }),
+          ` ${eurosPrecis(dv.total_ttc)} TTC.`),
+          el("a", { className: "lien-action", href: `${API}/devis-valides/${encodeURIComponent(dv.numero)}/pdf`, download: "", textContent: "Télécharger le devis (PDF)" }));
+        chargerValides();
+      } catch (e) { message.textContent = e.message_serveur || "Validation impossible pour le moment."; bouton.disabled = false; }
+    });
+    return zone;
+  }
+
+  /* Dictée : le navigateur transcrit, le texte s'ajoute à la note et reste modifiable avant l'analyse. */
+  (function dictee() {
+    const micro = $("note-micro"), info = $("note-voix-info");
+    if (!SpeechRecognitionApi) { info.textContent = "Dictée indisponible dans ce navigateur : utilisez Chrome ou Edge."; return; }
+    const rec = new SpeechRecognitionApi();
+    rec.lang = SPEECH_LANG; rec.continuous = true; rec.interimResults = false;
+    const etat = on => { micro.setAttribute("aria-pressed", String(on)); micro.title = on ? "Arrêter la dictée" : "Dicter la note"; };
+    micro.hidden = false;
+    micro.addEventListener("click", () => micro.getAttribute("aria-pressed") === "true" ? rec.stop() : rec.start());
+    rec.addEventListener("start", () => { info.textContent = "Dictée en cours… Parlez, puis cliquez de nouveau sur le micro pour arrêter."; etat(true); });
+    rec.addEventListener("end", () => { if (info.textContent.startsWith("Dictée en cours")) info.textContent = "Dictée terminée : relisez le texte avant d'analyser."; etat(false); });
+    rec.addEventListener("result", ev => {
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) texte.value = (texte.value.trimEnd() + " " + ev.results[i][0].transcript.trim()).trim();
+      }
+    });
+    rec.addEventListener("error", ev => { info.textContent = MICRO_ERRORS[ev.error] ?? `Micro indisponible (${ev.error}).`; etat(false); });
+  })();
+
+  /* Import d'un PDF de notes : le serveur en extrait le texte, qui arrive dans la zone de note à relire. */
+  $("note-pdf").addEventListener("change", async ev => {
+    const fichier = ev.target.files[0], info = $("note-pdf-info");
+    if (!fichier) return;
+    if (fichier.size > 5 * 1024 * 1024) { info.textContent = "PDF trop volumineux (5 Mo maximum)."; ev.target.value = ""; return; }
+    info.textContent = "Lecture du PDF…";
+    try {
+      const r = await fetch(API + "/notes/importer-pdf", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: fichier });
+      if (!r.ok) throw await erreurServeur(r, "/notes/importer-pdf");
+      const d = await r.json();
+      texte.value = d.texte;
+      zoneFiche.replaceChildren(el("p", { className: "vide", textContent: "Lancez l'analyse pour voir la fiche proposée." }));
+      brouillon.hidden = true;
+      info.textContent = `Texte de « ${fichier.name} » chargé (${d.pages} page${d.pages > 1 ? "s" : ""}${d.tronque ? ", tronqué" : ""}). Relisez-le avant d'analyser.`;
+    } catch (e) { info.textContent = e.message_serveur || "Lecture du PDF impossible."; }
+    ev.target.value = "";
+  });
+}
+
+/* ---------- Devis validés ---------- */
+async function chargerValides() {
+  const zone = $("liste-valides");
+  try {
+    const liste = await get("/devis-valides");
+    $("panneau-valides").hidden = false;
+    zone.replaceChildren(...(liste.length ? liste.map(d => el("li", { className: "valide" },
+      el("div", {}, el("strong", { textContent: d.numero }), el("div", { className: "source", textContent: `${d.client || "Client à préciser"} · validé le ${new Date(d.date_validation).toLocaleDateString("fr-FR")} par ${d.valide_par}` })),
+      el("span", { className: "num", textContent: eurosPrecis(d.total_ttc) + " TTC" }),
+      el("a", { href: `${API}/devis-valides/${encodeURIComponent(d.numero)}/pdf`, download: "", textContent: "Télécharger le PDF" })))
+      : [el("li", { className: "vide", textContent: "Aucun devis validé pour le moment." })]));
+  } catch (e) { $("panneau-valides").hidden = true; }
 }
 
 /* ---------- Démarrage ---------- */
@@ -519,4 +649,5 @@ Promise.allSettled([get("/dashboard"), get("/alertes"), get("/produits"), get("/
   if (pl.status === "fulfilled") vuePoses(pl.value);
   if (an.status === "fulfilled") vueAnciens(an.value); else echec($("corps-anciens"), an.reason);
   if (nt.status === "fulfilled") vuePredevis(nt.value); else echec($("zone-fiche"), nt.reason);
+  chargerValides();
 });
