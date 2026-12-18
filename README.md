@@ -5,6 +5,8 @@ alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle.
 
 **Application en ligne : https://atelier-copilote-menuiserie-md5-production.up.railway.app/**
 
+**Vidéo de démo : https://drive.google.com/file/d/1IH3orCMWjiXEjRP-5QVtKNvBG5P6AW_l/view?usp=sharing**
+
 ## Architecture (état actuel)
 
 ![Architecture du copilote d'atelier](docs/architecture.svg)
