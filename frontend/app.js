@@ -148,9 +148,10 @@ function priorites(alertes) {
 function vueAlertes(alertes) {
   const nb = $("nb-alertes"); nb.textContent = alertes.total; nb.hidden = alertes.total === 0;
   const zone = $("zone-alertes");
-  if (!alertes.total) { zone.replaceChildren(el("p", { className: "vide", textContent: "Aucune alerte. Les accords et les devis sont à jour." })); return; }
+  const traitees = blocTraitees(alertes);
+  if (!alertes.total) { zone.replaceChildren(el("p", { className: "vide", textContent: alertes.nb_traitees ? "Toutes les alertes sont traitées." : "Aucune alerte. Les accords et les devis sont à jour." }), traitees); return; }
   const groupe = (titre, sous, items, ligne) => items.length ? el("div", { className: "groupe" },
-    el("h2", {}, titre, el("small", { textContent: sous })), el("ul", { className: "liste" }, ...items.map(ligne))) : "";
+    el("h2", {}, titre, el("small", { textContent: sous })), el("ul", { className: "liste" }, ...items.map(x => avecAction(ligne(x), x)))) : "";
   const accords = alertes.alertes.filter(a => a.type.startsWith("accord")).sort((a, b) => a.jours - b.jours);
   const devis = alertes.alertes.filter(a => a.type === "devis_sans_reponse").sort((a, b) => b.jours - a.jours);
   const attest = alertes.alertes.filter(a => a.type === "devis_sans_attestation");
@@ -168,7 +169,48 @@ function vueAlertes(alertes) {
       el("div", { className: "delai" }, "+" + virgule(a.ecart_pct) + " %", el("small", { textContent: "d'heures" })))),
     groupe("Devis sans réponse", "plus de 10 jours, les plus anciens d'abord", devis, a => el("li", { className: "ligne " + a.gravite },
       el("div", {}, el("div", { className: "qui", textContent: a.client || "Client inconnu" }), el("div", { className: "quoi", textContent: `Devis ${a.cible}` })),
-      el("div", { className: "delai" }, String(a.jours), el("small", { textContent: "jours" })))));
+      el("div", { className: "delai" }, String(a.jours), el("small", { textContent: "jours" })))),
+    traitees);
+}
+
+/* Traitement d'une alerte : Bruno la marque comme traitée, avec un commentaire. Elle sort de la liste et de l'accueil. */
+async function rechargerAlertes() {
+  const al = await get("/alertes");
+  accueil(al); priorites(al); vueAlertes(al);
+}
+
+function avecAction(li, a) {
+  const message = el("p", { className: "validation-message", role: "alert" });
+  const commentaire = el("input", { type: "text", maxLength: 300, placeholder: "Ce qui a été fait (facultatif)", ariaLabel: "Commentaire" });
+  const ok = el("button", { type: "button", textContent: "Marquer comme traitée" });
+  const formulaire = el("div", { className: "traitement", hidden: true }, commentaire, ok, message);
+  const ouvrir = el("button", { type: "button", className: "lien-bouton", textContent: "Traiter" });
+  ouvrir.addEventListener("click", () => { formulaire.hidden = !formulaire.hidden; if (!formulaire.hidden) commentaire.focus(); });
+  ok.addEventListener("click", async () => {
+    ok.disabled = true; message.textContent = "";
+    try { await post("/alertes/traiter", { type: a.type, cible: a.cible, commentaire: commentaire.value }); await rechargerAlertes(); }
+    catch (e) { message.textContent = e.message_serveur || "Enregistrement impossible pour le moment."; ok.disabled = false; }
+  });
+  li.append(el("div", { className: "ligne-action" }, ouvrir), formulaire);
+  return li;
+}
+
+function blocTraitees(al) {
+  if (!al.nb_traitees) return "";
+  return el("details", { className: "traitees" },
+    el("summary", { textContent: `Alertes traitées (${al.nb_traitees})` }),
+    el("ul", { className: "liste" }, ...al.traitees.map(a => {
+      const rouvrir = el("button", { type: "button", className: "lien-bouton", textContent: "Rouvrir" });
+      rouvrir.addEventListener("click", async () => {
+        rouvrir.disabled = true;
+        try { await post("/alertes/rouvrir", { type: a.type, cible: a.cible }); await rechargerAlertes(); } catch (e) { rouvrir.disabled = false; }
+      });
+      const t = a.traitement;
+      return el("li", { className: "ligne ligne--traitee" },
+        el("div", {}, el("div", { className: "qui", textContent: a.client ? `${a.cible}, ${a.client}` : a.cible }), el("div", { className: "quoi", textContent: a.message }),
+          el("div", { className: "quoi", textContent: `Traitée le ${new Date(t.date_traitement).toLocaleDateString("fr-FR")} par ${t.par}${t.commentaire ? " : " + t.commentaire : ""}` })),
+        el("div", { className: "delai" }, rouvrir));
+    })));
 }
 
 /* ---------- TVA ---------- */

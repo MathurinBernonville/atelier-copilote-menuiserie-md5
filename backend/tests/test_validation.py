@@ -22,10 +22,11 @@ RAW_ANCIENS = config.RAW / "anciens_devis"
 def client():
     valides = Path(__file__).parent / "test_validation_valides.db"
     valides.unlink(missing_ok=True)
-    config.VALIDES_PATH = valides  # lu à chaque connexion : isole les tests de toute autre base
+    avant, config.VALIDES_PATH = config.VALIDES_PATH, valides  # lu à chaque connexion : isole les tests
     build_db.build().close()
     from app.main import app
     yield TestClient(app)
+    config.VALIDES_PATH = avant
     valides.unlink(missing_ok=True)
     Path(config.DB_PATH).unlink(missing_ok=True)
 

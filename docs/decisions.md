@@ -31,6 +31,10 @@
 - Un devis dont l'âge du logement est inconnu ne peut pas être validé. Les points à vérifier doivent être cochés comme lus. Les ouvrages non chiffrés sont listés sur le PDF.
 - Limite assumée : pas de compte utilisateur. Code partagé optionnel, à remplacer par une vraie authentification avant tout usage réel.
 
+## Traitement des alertes
+- Bruno marque une alerte comme traitée avec un commentaire (ce qui a été fait). Elle quitte la liste, le compteur et l'accueil, et reste consultable et réouvrable dans « Alertes traitées ».
+- Choix assumé : on ne corrige pas les données sources depuis l'écran (suivi Excel, planning). La source de vérité reste les fichiers de Bruno ; modifier ses données depuis l'application demanderait une vraie base d'écriture et une gestion des droits, hors périmètre.
+
 ## Dictée et import de notes
 - Dictée par la reconnaissance vocale du navigateur, import limité aux PDF contenant du texte. Dans les deux cas le texte arrive dans la zone de note : Bruno le relit avant de lancer l'analyse, rien n'est analysé automatiquement.
 
