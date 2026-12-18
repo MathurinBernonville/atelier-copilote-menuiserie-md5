@@ -30,8 +30,14 @@ def lire(chemin: Path) -> dict:
             d["client"] = m.group(1).strip()
             d["ville"] = lignes[i + 1] if i + 1 < len(lignes) else None
         elif m := re.match(r"(\d+)\s*x\s*(.+)", l):
-            montant = lignes[i + 1] if i + 1 < len(lignes) else ""
-            d["lignes"].append({"quantite": int(m.group(1)), "designation": m.group(2).strip(),
+            reste = m.group(2).strip()
+            mm = re.match(r"^(.+?)\s+(\d{1,3}(?:[\s\xa0\u202f]\d{3})*[.,]\d{2}|\d+[.,]\d{2})\s*€$", reste)
+            if mm:
+                desig, montant = mm.group(1).strip(), mm.group(2)
+            else:
+                desig = reste
+                montant = lignes[i + 1] if i + 1 < len(lignes) else ""
+            d["lignes"].append({"quantite": int(m.group(1)), "designation": desig,
                                 "montant": float(_nombre(montant))})
         elif l.lower().startswith("pose"):
             suivant = lignes[i + 1] if i + 1 < len(lignes) else ""
