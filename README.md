@@ -3,6 +3,8 @@
 Copilote d'atelier pour Bruno (Ateliers Michel, cas et données fictifs) : tableau de bord des devis,
 alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle. Projet MD5 Data & IA x Mandelbrot, décembre 2026.
 
+**Application en ligne : https://atelier-copilote-menuiserie-md5-production.up.railway.app/**
+
 ## Architecture (état actuel)
 
 ![Architecture du copilote d'atelier](docs/architecture.svg)
@@ -121,6 +123,6 @@ Nous avons choisi la précision ; l'ordre inverse est dans la feuille de route.
 - Validation refusée si l'âge du logement est inconnu (TVA provisoire) ; les points à vérifier doivent être pris en compte par une case à cocher.
 - Dictée : reconnaissance vocale du navigateur (Chrome ou Edge), le texte dicté s'ajoute à la note et reste modifiable. Elle envoie l'audio au service du navigateur : à n'utiliser qu'avec des notes fictives.
 - Import de notes : PDF avec texte uniquement. Un scan ou une photo est refusé avec un message (pas d'OCR). Import de photo non fait.
-- Pas encore : extracteur LLM branché sur l'écran Pré-devis, OCR des factures scannées, rapprochement comptable, déploiement.
+- Pas encore : extracteur LLM branché sur l'écran Pré-devis, OCR des factures scannées, rapprochement comptable.
 - Question au référentiel : ne couvre pas encore les chantiers, les commerciaux ni les catégories de produits de l'ontologie du kit ;
   une faute de frappe sur un client n'est comprise que par le LLM ; la saisie vocale utilise la reconnaissance de Chrome.
