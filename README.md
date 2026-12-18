@@ -51,6 +51,9 @@ make eval      # pose les 17 questions de test
 LLM optionnel, dans `backend/.env` (jamais commité) : `LLM_API_KEY`, `LLM_BASE_URL` et `LLM_MODEL`
 (API compatible OpenAI, par exemple Groq). Sans clé, les questions sont comprises par les règles seules.
 
+## Déploiement (Render)
+`render.yaml` décrit le service : Render installe les dépendances, reconstruit la base depuis `data/raw` et lance l'API, qui sert aussi le front. Variables d'environnement à régler dans le tableau de bord Render : `GROQ_API_KEY` (extraction LLM, facultative) et `VALIDATION_CODE` (généré automatiquement). Aucun secret n'est dans le dépôt. L'offre gratuite met le service en veille après inactivité (premier chargement lent) et son disque est éphémère : les devis validés sont perdus à chaque redéploiement.
+
 ## Routes
 
 | Route | Rôle |
