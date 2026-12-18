@@ -35,11 +35,17 @@ def test_pas_de_doublon_ni_vide(client):
     assert n == 95
 
 
-def test_tva_fenetre_rge_mais_sw_a_verifier(client):
-    r = client.get("/referentiel/tva", params={"produit": "PVC-FEN-CONF-04", "age_logement_ans": 47}).json()
+def test_tva_fenetre_rge_sw_inconnu_reste_a_verifier(client):
+    r = client.get("/referentiel/tva", params={"produit": "KL-FEN-ALU-01", "age_logement_ans": 47}).json()
     assert r["taux_tva_pct"] == 5.5 and r["regle"] == "RGE-FEN-01"
     assert r["statut"] == "a_verifier" and any("Sw" in x for x in r["a_verifier"])
-    assert "278-0 bis A" in r["source"] or r["source"]
+    assert r["source"]
+
+
+def test_tva_fenetre_sw_releve_sur_devis_exemple_confirme(client):
+    r = client.get("/referentiel/tva", params={"produit": "PVC-FEN-CONF-04", "age_logement_ans": 47}).json()
+    assert r["taux_tva_pct"] == 5.5 and r["statut"] == "confirme"
+    assert "Sw = 0.45" in r["explication"] and "DEV-2026-1120-123008" in r["explication"]
 
 
 def test_tva_volet_solaire_refuse_a_la_lettre(client):
@@ -63,6 +69,14 @@ def test_alertes_accords(client):
     a = client.get("/alertes").json()["alertes"]
     assert any(x["type"] == "accord_expire" and x["cible"] == "Millet Portes & Fenêtres" for x in a)
     assert sum(x["type"] == "accord_bientot_expire" for x in a) == 4
+
+
+def test_case_vide_est_une_visite_a_chiffrer(client):
+    lignes = client.get("/devis?statut=a_chiffrer&limit=500").json()
+    assert len(lignes) == 22
+    assert all("statut absent" not in d["anomalies"] for d in lignes)
+    k = client.get("/dashboard").json()["kpi"]
+    assert k["a_chiffrer"] == 22 and k["statut_inconnu"] == 0
 
 
 def test_dashboard_et_graphe(client):

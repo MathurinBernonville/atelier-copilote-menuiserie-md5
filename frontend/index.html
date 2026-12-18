@@ -3,71 +3,164 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atelier copilote Menuiserie MD5</title>
+<title>Copilote d'atelier · Ateliers Michel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;600;700&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Ateliers Michel <span>Copilote d'atelier</span></h1>
-  <nav>
-    <a href="#tableau">Tableau de bord</a>
-    <a href="#alertes">Alertes</a>
-    <a href="#tva">Question TVA</a>
-    <a href="#devis">Devis</a>
-  </nav>
-</header>
-<main>
-  <section id="tableau">
-    <h2>Tableau de bord</h2>
-    <div class="cartes" id="cartes"></div>
-    <div class="bloc">
-      <h3>Chiffre d'affaires prévisionnel par mois</h3>
-      <div id="graphique"></div>
-      <p class="note" id="avertissement"></p>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<div class="app">
+  <aside class="rail">
+    <div class="marque">
+      <span class="marque-logo" aria-hidden="true">AM</span>
+      <div><strong>Ateliers Michel</strong><span>Copilote d'atelier</span></div>
     </div>
-  </section>
+    <nav class="menu" aria-label="Navigation principale">
+      <a href="#/tableau" data-lien="tableau">Tableau de bord</a>
+      <a href="#/alertes" data-lien="alertes">Alertes <span class="compteur" id="nb-alertes" hidden></span></a>
+      <a href="#/predevis" data-lien="predevis">Pré-devis</a>
+      <a href="#/tva" data-lien="tva">Référentiel</a>
+      <a href="#/devis" data-lien="devis">Devis</a>
+    </nav>
+    <p class="rail-pied">Données fictives. Aucun prix ne part chez un client sans votre validation.</p>
+  </aside>
 
-  <section id="alertes">
-    <h2>Alertes <span class="badge" id="nb-alertes"></span></h2>
-    <ul class="alertes" id="liste-alertes"></ul>
-  </section>
+  <main id="contenu" tabindex="-1">
+    <section class="vue" data-vue="tableau" aria-labelledby="titre-tableau">
+      <header class="accueil">
+        <p class="accueil-date" id="accueil-date"></p>
+        <h1 id="titre-tableau">Chargement du tableau de bord</h1>
+        <p class="accueil-detail" id="accueil-detail"></p>
+        <a class="lien-action" href="#/alertes" id="accueil-lien" hidden>Voir les alertes</a>
+      </header>
+      <div class="indicateurs" id="indicateurs" aria-live="polite"></div>
+      <div class="duo">
+        <div class="panneau">
+          <h2>Chiffre d'affaires prévisionnel par mois</h2>
+          <div id="graphique"></div>
+          <p class="note" id="avertissement"></p>
+        </div>
+        <div class="panneau">
+          <h2>À traiter en premier</h2>
+          <ul class="priorites" id="priorites"></ul>
+        </div>
+      </div>
+      <div class="panneau poses" id="panneau-poses" hidden>
+        <h2>Heures de pose : écart entre le prévu et le réel</h2>
+        <p class="poses-resume" id="poses-resume"></p>
+        <ul class="barres" id="poses-causes"></ul>
+        <p class="note">Par cause notée par l'équipe dans le planning, sur les poses terminées.</p>
+      </div>
+    </section>
 
-  <section id="tva">
-    <h2>Quelle TVA pour ce produit ?</h2>
-    <form id="form-tva" class="bloc">
-      <label>Produit <select id="tva-produit"></select></label>
-      <label>Âge du logement (ans)
-        <input id="tva-age" type="number" min="0" step="1" placeholder="inconnu">
-      </label>
-      <label class="coche"><input id="tva-pro" type="checkbox"> Local professionnel</label>
-      <button type="submit">Calculer</button>
-    </form>
-    <div id="reponse-tva" class="bloc reponse" hidden></div>
-  </section>
+    <section class="vue" data-vue="alertes" aria-labelledby="titre-alertes" hidden>
+      <h1 id="titre-alertes">Alertes</h1>
+      <div id="zone-alertes"></div>
+    </section>
 
-  <section id="devis">
-    <h2>Devis</h2>
-    <label>Statut
-      <select id="filtre-statut">
-        <option value="">Tous</option>
-        <option value="signe">Signé</option>
-        <option value="envoye">Envoyé</option>
-        <option value="en_attente">En attente</option>
-        <option value="relance">Relancé</option>
-        <option value="a_refaire">À refaire</option>
-        <option value="perdu">Perdu</option>
-        <option value="inconnu">Statut inconnu</option>
-      </select>
-    </label>
-    <div class="tableau-scroll">
-      <table>
-        <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Ville</th><th>Montant</th><th>Statut</th><th>À vérifier</th></tr></thead>
-        <tbody id="corps-devis"></tbody>
-      </table>
-    </div>
-  </section>
-</main>
-<footer>Données fictives, exercice pédagogique MD5. Aucun prix ne part chez un client sans validation de Bruno.</footer>
+    <section class="vue" data-vue="predevis" aria-labelledby="titre-predevis" hidden>
+      <h1 id="titre-predevis">Pré-devis à partir d'une note de chantier</h1>
+      <p class="intro">Choisissez une note de visite, ou collez la vôtre. Le copilote propose une fiche, dit ce qu'il n'a pas pu décider,
+        puis chiffre un brouillon. Rien ne part chez le client sans votre validation.</p>
+      <div class="predevis">
+        <form id="form-note" class="panneau">
+          <label for="note-choix">Note de visite</label>
+          <select id="note-choix"></select>
+          <label for="note-texte">Texte de la note</label>
+          <span class="champ-dictee">
+            <textarea id="note-texte" rows="9" spellcheck="false"></textarea>
+            <button type="button" id="note-micro" class="micro" aria-label="Dicter la note à voix haute" title="Dicter la note" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+          </span>
+          <p id="note-voix-info" class="note" role="status"></p>
+          <label for="note-pdf">Ou importer un PDF de notes</label>
+          <input id="note-pdf" type="file" accept="application/pdf">
+          <p id="note-pdf-info" class="note" role="status">PDF contenant du texte, 5 Mo maximum. Les scans et photos ne sont pas lus.</p>
+          <button type="submit">Analyser la note</button>
+        </form>
+        <div class="panneau" id="zone-fiche" aria-live="polite">
+          <p class="vide">La fiche proposée apparaît ici, avec les points à vérifier avant de chiffrer.</p>
+        </div>
+      </div>
+      <div class="panneau brouillon" id="zone-brouillon" hidden aria-live="polite"></div>
+      <div class="panneau valides" id="panneau-valides" hidden>
+        <h2>Devis validés</h2>
+        <ul class="liste-valides" id="liste-valides"></ul>
+      </div>
+    </section>
+
+    <section class="vue" data-vue="tva" aria-labelledby="titre-tva" hidden>
+      <h1 id="titre-tva">Question au référentiel</h1>
+      <div class="onglets" role="tablist" aria-label="Outils du référentiel">
+        <button type="button" role="tab" id="onglet-question" aria-controls="panneau-question" aria-selected="true">Poser une question</button>
+        <button type="button" role="tab" id="onglet-calcul" aria-controls="panneau-calcul" aria-selected="false" tabindex="-1">Calculer la TVA d'un produit</button>
+      </div>
+      <div role="tabpanel" id="panneau-question" aria-labelledby="onglet-question">
+      <div class="panneau conversation">
+        <h2 id="titre-question">Posez votre question</h2>
+        <div class="exemples" id="exemples-question" aria-label="Exemples de questions"></div>
+        <ol class="fil" id="fil-question" aria-live="polite" aria-labelledby="titre-question"></ol>
+        <form id="form-question" class="question-saisie">
+          <label for="question-texte" class="sr">Votre question</label>
+          <span class="champ-question">
+            <input id="question-texte" type="text" minlength="3" maxlength="500" required autocomplete="off"
+              placeholder="Ex. : la baie des Gaudin, c'est à combien de TVA ?">
+            <button type="button" id="question-micro" class="micro" aria-label="Poser la question à voix haute" title="Parler" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+          </span>
+          <button type="submit">Demander</button>
+        </form>
+        <p id="question-voix-info" class="note" role="status"></p>
+        <p class="note">Les réponses viennent du référentiel (règles, fournisseurs, accords), jamais du LLM. L'historique s'efface au rechargement de la page.</p>
+      </div>
+      </div>
+      <div role="tabpanel" id="panneau-calcul" aria-labelledby="onglet-calcul" hidden>
+      <div class="tva">
+        <form id="form-tva" class="panneau">
+          <label for="tva-produit">Produit</label>
+          <select id="tva-produit"></select>
+          <label for="tva-age">Âge du logement, en années</label>
+          <input id="tva-age" type="number" min="0" step="1" inputmode="numeric" placeholder="Laisser vide si inconnu">
+          <label class="coche"><input id="tva-pro" type="checkbox"> Local professionnel</label>
+          <button type="submit">Calculer la TVA</button>
+        </form>
+        <div class="panneau reponse" id="reponse-tva" aria-live="polite">
+          <p class="vide">Choisissez un produit et l'âge du logement. La réponse cite la règle appliquée et dit ce qu'il reste à vérifier.</p>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="vue" data-vue="devis" aria-labelledby="titre-devis" hidden>
+      <h1 id="titre-devis">Devis</h1>
+      <div class="outils">
+        <div class="filtres" id="filtres" role="group" aria-label="Filtrer par statut"></div>
+        <label class="recherche"><span class="sr">Rechercher un client ou un numéro</span>
+          <input id="recherche" type="search" placeholder="Rechercher un client ou un numéro">
+        </label>
+      </div>
+      <p class="note" id="nb-devis" aria-live="polite"></p>
+      <div class="table-zone">
+        <table>
+          <thead><tr><th>Numéro</th><th>Date</th><th>Client</th><th>Ville</th><th class="num">Montant</th><th>Statut</th><th>Contrôle</th></tr></thead>
+          <tbody id="corps-devis"></tbody>
+        </table>
+      </div>
+      <h2 class="sous-titre">Anciens devis en PDF</h2>
+      <p class="note" id="nb-anciens"></p>
+      <div class="table-zone table-zone--court">
+        <table>
+          <thead><tr><th>Numéro</th><th>Client</th><th class="num">Total HT</th><th class="num">TVA</th><th>Contrôle</th></tr></thead>
+          <tbody id="corps-anciens"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

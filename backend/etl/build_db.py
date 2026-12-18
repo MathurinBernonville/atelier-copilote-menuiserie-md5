@@ -1,4 +1,5 @@
 """Construit backend/copilote.db depuis data/raw. Rejouable : `python -m etl.build_db`."""
+import csv
 import json
 import re
 import sys
@@ -8,7 +9,10 @@ import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import config, db, rules  # noqa: E402
+from app import extraction  # noqa: E402
+from etl import anciens_devis, planning  # noqa: E402
 from etl.clean_devis import clean  # noqa: E402
+from etl.quote_graph import add_quotes_to_graph  # noqa: E402
 
 
 def num(v):
@@ -40,9 +44,14 @@ def build():
     for p in prod:
         if not con.execute("SELECT 1 FROM fournisseurs WHERE nom=?", (p[2],)).fetchone():
             con.execute("INSERT INTO fournisseurs VALUES(?,?,?,?)", (p[2], 0, None, None))  # fabrication interne
-        con.execute("INSERT INTO produits VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO produits VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)",
                     (p[0], p[1], p[2], p[3], p[4], num(p[5]), num(p[6]), num(p[7]), num(p[8]), num(p[9]),
                      num(p[10]), p[11]))
+    # Sw relevé hors du référentiel (devis exemple) : fichier séparé, source citée, jamais deviné.
+    comp = config.RAW / "complements_produits.csv"
+    if comp.exists():
+        for r in csv.DictReader(comp.open(encoding="utf-8"), delimiter=";"):
+            con.execute("UPDATE produits SET sw=?, source_sw=? WHERE ref=?", (num(r["sw"]), r["source"], r["ref"]))
     _, reg = lire(wb["Regles_RGE_2026"])
     for r in reg:
         con.execute("INSERT INTO regles VALUES(?,?,?,?,?,?,?,?)",
@@ -51,7 +60,18 @@ def build():
     for d in clean(config.RAW / "suivi_devis.xlsx"):
         con.execute("INSERT INTO devis VALUES(:id,:date,:client,:ville,:objet,:montant,:tva_annoncee,"
                     ":rge_annonce,:statut,:relance,:remarque,:anomalies,:ligne_source)", d)
+    for p in planning.charger(config.RAW / "planning_poses.xlsx"):
+        con.execute("INSERT INTO planning(semaine,jour,equipe,client,adresse,ouvrage,h_prevues,h_reelles,note,ligne_source) "
+                    "VALUES(:semaine,:jour,:equipe,:client,:adresse,:ouvrage,:h_prevues,:h_reelles,:note,:ligne_source)", p)
+    produits = {r["ref"]: dict(r) for r in con.execute("SELECT * FROM produits")}
+    for d in anciens_devis.charger(config.RAW / "anciens_devis"):
+        d["anomalies"] += anciens_devis.comparer_prix(d, produits, extraction.reconnaitre)
+        con.execute("INSERT INTO anciens_devis VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (d["fichier"], d["numero"], d["client"], d["ville"], d["total_ht"], d["taux_tva"], d["tva"], d["ttc"],
+                     None if d["attestation"] is None else int(d["attestation"]), json.dumps(d["lignes"], ensure_ascii=False),
+                     "; ".join(d["anomalies"]) or None))
     build_graph(con)
+    add_quotes_to_graph(con)
     con.commit()
     return con
 
@@ -86,5 +106,5 @@ def build_graph(con):
 
 if __name__ == "__main__":
     c = build()
-    for t in ("fournisseurs", "produits", "regles", "devis", "graph_nodes", "graph_edges"):
+    for t in ("fournisseurs", "produits", "regles", "devis", "planning", "anciens_devis", "graph_nodes", "graph_edges"):
         print(t, c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0])

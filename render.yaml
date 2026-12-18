@@ -1,0 +1,16 @@
+# Déploiement Render (Blueprint). Le front est servi par l'API : une seule application, une seule URL.
+services:
+  - type: web
+    name: atelier-copilote-menuiserie
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt && cd backend && python -m etl.build_db
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GROQ_API_KEY      # à saisir dans le tableau de bord Render, jamais dans le dépôt
+        sync: false
+      - key: VALIDATION_CODE   # code demandé à Bruno pour valider un devis, généré par Render
+        generateValue: true

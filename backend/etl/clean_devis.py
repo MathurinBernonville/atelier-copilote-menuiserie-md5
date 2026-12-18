@@ -85,11 +85,12 @@ def clean(path):
             anomalies.append("date absente")
         taux, rge = parse_tva(tva)
         stat_brut = (str(statut).strip().lower() if statut else None)
-        stat = STATUTS.get(stat_brut, "inconnu")
+        # Case vide = visite faite, devis pas encore fait (précisé par le groupe).
+        stat = "a_chiffrer" if stat_brut is None else STATUTS.get(stat_brut, "inconnu")
         if stat_brut == "ok":
             anomalies.append("statut 'ok' interprété comme signé (à confirmer)")
         if stat == "inconnu":
-            anomalies.append("statut absent")
+            anomalies.append(f"statut non reconnu: {statut}")
         row = {
             "ligne_source": i, "id": id_, "date": dt.isoformat() if dt else None,
             "client": client.strip() if client else None,
