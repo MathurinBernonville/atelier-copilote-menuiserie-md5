@@ -8,11 +8,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import chiffrage, config, db, extraction, rules
-from . import graph_answer, llm_understanding
+from . import graph_answer, llm_groq, llm_understanding
+from .schemas_predevis import ExtractionPreDevis
 from etl.clean_devis import STATUTS_EN_COURS
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    load_dotenv = None
+
+if load_dotenv is not None:
+    load_dotenv(config.ROOT / "backend" / ".env")
 
 app = FastAPI(title="Atelier copilote Menuiserie MD5", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+
+
+class RequetePreDevis(BaseModel):
+    texte_source: str
 
 
 def aujourdhui() -> date:
@@ -164,6 +177,26 @@ def extraire_note(note: NoteChantier, mode: str = "regles"):
     clients = [r["client"] for r in q("SELECT client FROM devis WHERE client IS NOT NULL UNION "
                                       "SELECT client FROM planning WHERE client IS NOT NULL")]
     return extraction.extraire(note.texte, produits, clients, aujourdhui())
+
+
+@app.post("/predevis/extraire", response_model=ExtractionPreDevis)
+def extraire_predevis(requete: RequetePreDevis):
+    if not requete.texte_source.strip():
+        raise HTTPException(400, "Le texte source est vide.")
+    catalogue = q(
+        "SELECT ref, designation, categorie, fournisseur "
+        "FROM produits ORDER BY categorie, designation"
+    )
+    contexte_catalogue = "\n".join(
+        f"- {p['ref']} : {p['designation']} ({p['categorie']}, {p['fournisseur']})"
+        for p in catalogue
+    )
+    try:
+        return llm_groq.extraire_donnees_predevis(requete.texte_source, contexte_catalogue)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Erreur lors de l'extraction LLM : {e}")
 
 
 @app.get("/referentiel/tva")
