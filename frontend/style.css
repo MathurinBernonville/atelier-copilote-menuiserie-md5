@@ -180,3 +180,18 @@ input[type=text] { font:inherit; padding:10px 12px; border:1px solid #b9c1c9; bo
   .duo, .tva { grid-template-columns:1fr; } .indic { border-left:0; border-top:1px solid var(--trait); } .indic:first-child { border-top:0; }
 }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } * { transition:none !important; } }
+
+.champ-dictee { position:relative; display:block; }
+.champ-dictee textarea { padding-right:48px; }
+.champ-dictee .micro { top:8px; transform:none; }
+input[type=file] { font:inherit; padding:8px; border:1px dashed #b9c1c9; border-radius:6px; background:#fff; width:100%; }
+.validation { margin-top:26px; padding-top:18px; border-top:2px solid var(--encre); }
+.validation button { margin-top:12px; } .validation button:disabled { opacity:.5; cursor:wait; }
+.validation-message { color:var(--alerte); font-weight:500; margin:10px 0 0; min-height:1.2em; }
+.bandeau--ok { background:#14513a; }
+.lien-action { display:inline-block; margin-top:14px; }
+.valides { margin-top:22px; }
+.liste-valides { list-style:none; margin:0; padding:0; }
+.valide { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:16px; align-items:center; padding:12px 0; border-top:1px solid var(--trait); }
+.valide:first-child { border-top:0; } .valide a { font-weight:600; color:var(--encre); }
+@media (max-width:860px) { .valide { grid-template-columns:1fr; gap:4px; } }

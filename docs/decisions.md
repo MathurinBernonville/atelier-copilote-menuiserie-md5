@@ -25,6 +25,15 @@
 ## Précisé par le groupe
 - Statut vide dans le suivi de Bruno : visite faite, devis pas encore fait. Affiché comme « À chiffrer ».
 
+## Validation par Bruno et devis PDF
+- Le PDF n'existe que pour un devis validé. À la validation, le serveur recalcule le chiffrage depuis la fiche (les montants du navigateur ne sont jamais repris), puis fige fiche et chiffrage : le PDF reprend exactement ce qui a été validé.
+- Les données internes (marge, remise fournisseur, prix d'achat, hypothèses) restent à l'écran de Bruno et n'apparaissent pas sur le PDF ; un test le vérifie.
+- Un devis dont l'âge du logement est inconnu ne peut pas être validé. Les points à vérifier doivent être cochés comme lus. Les ouvrages non chiffrés sont listés sur le PDF.
+- Limite assumée : pas de compte utilisateur. Code partagé optionnel, à remplacer par une vraie authentification avant tout usage réel.
+
+## Dictée et import de notes
+- Dictée par la reconnaissance vocale du navigateur, import limité aux PDF contenant du texte. Dans les deux cas le texte arrive dans la zone de note : Bruno le relit avant de lancer l'analyse, rien n'est analysé automatiquement.
+
 ## Charte graphique
 - Couleurs et polices relevées sur le site public de l'entreprise (orange #F26100, anthracite #222221, gris #F0F0F0, texte #414B5A ; Raleway et Open Sans). Le groupe indique avoir l'accord officiel de l'entreprise.
 - Le logo officiel n'est pas repris : monogramme neutre « AM » en attendant le fichier fourni par l'entreprise.
