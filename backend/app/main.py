@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import chiffrage, config, db, extraction, rules
-from . import devis_pdf, devis_valides, graph_answer, llm_groq, llm_understanding, notes_pdf
+from . import alertes_traitees, devis_pdf, devis_valides, graph_answer, llm_groq, llm_understanding, notes_pdf
 from .schemas_predevis import ExtractionPreDevis
 from etl.clean_devis import STATUTS_EN_COURS
 
@@ -77,8 +77,7 @@ def liste_devis(statut: str | None = None, limit: int = Query(100, le=500)):
     return q("SELECT * FROM devis ORDER BY date DESC LIMIT ?", limit)
 
 
-@app.get("/alertes")
-def alertes():
+def calculer_alertes():
     t = aujourdhui()
     out = []
     for f in q("SELECT * FROM fournisseurs WHERE date_fin_accord IS NOT NULL"):
@@ -106,7 +105,51 @@ def alertes():
                         "ecart_pct": o["ecart_pct"], "poses": o["poses"],
                         "message": f"{o['ouvrage']} : {o['h_reelles']:g} h réelles pour {o['h_prevues']:g} h prévues "
                                    f"(+{ec} % sur {o['poses']} poses)."})
-    return {"date_reference": t.isoformat(), "total": len(out), "alertes": out}
+    return t, out
+
+
+TYPES_ALERTE = {"accord_expire", "accord_bientot_expire", "devis_sans_reponse", "devis_sans_attestation",
+                "heures_pose_depassees"}
+
+
+@app.get("/alertes")
+def alertes():
+    """Alertes à traiter, plus la liste de celles que Bruno a marquées comme traitées."""
+    t, out = calculer_alertes()
+    suivi = alertes_traitees.toutes()
+    a_traiter, traitees = [], []
+    for a in out:
+        s = suivi.get(alertes_traitees.cle(a["type"], a["cible"]))
+        (traitees if s else a_traiter).append({**a, "traitement": s} if s else a)
+    return {"date_reference": t.isoformat(), "total": len(a_traiter), "alertes": a_traiter,
+            "nb_traitees": len(traitees), "traitees": traitees}
+
+
+class TraitementAlerte(BaseModel):
+    type: str
+    cible: str = Field(min_length=1, max_length=120)
+    commentaire: str = Field(default="", max_length=300)
+
+
+def _alerte_existante(t: TraitementAlerte):
+    if t.type not in TYPES_ALERTE:
+        raise HTTPException(422, f"Type d'alerte inconnu : {t.type}")
+    _, out = calculer_alertes()
+    if not any(a["type"] == t.type and a["cible"] == t.cible for a in out):
+        raise HTTPException(404, "Cette alerte n'existe pas (ou plus).")
+
+
+@app.post("/alertes/traiter")
+def traiter_alerte(t: TraitementAlerte):
+    _alerte_existante(t)
+    return alertes_traitees.marquer(t.type, t.cible, t.commentaire.strip(), aujourdhui())
+
+
+@app.post("/alertes/rouvrir")
+def rouvrir_alerte(t: TraitementAlerte):
+    if not alertes_traitees.rouvrir(t.type, t.cible):
+        raise HTTPException(404, "Cette alerte n'était pas marquée comme traitée.")
+    return {"rouverte": True}
 
 
 def ecarts_planning():

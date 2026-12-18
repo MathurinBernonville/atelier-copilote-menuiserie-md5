@@ -5,6 +5,10 @@ alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle.
 
 ## Architecture (état actuel)
 
+![Architecture du copilote d'atelier](docs/architecture.svg)
+
+Version image pour une présentation : `docs/architecture.png`.
+
 ```
 data/raw/            fichiers sources de Bruno, fictifs : suivi des devis, compta, référentiel, planning des poses,
                      notes de chantier (notes/), anciens devis PDF (anciens_devis/), compléments Sw
@@ -13,6 +17,7 @@ backend/app/rules.py règles TVA / RGE explicites (le LLM n'a jamais la main sur
 backend/app/extraction.py note de chantier -> brouillon de fiche (règles, sans LLM, point d'entrée remplaçable)
 backend/app/chiffrage.py  moteur de chiffrage déterministe
 backend/app/devis_valides.py, devis_pdf.py  devis validés par Bruno (base SQLite séparée) et PDF client
+backend/app/alertes_traitees.py  alertes marquées comme traitées par Bruno (même base séparée que les devis validés)
 backend/app/notes_pdf.py  texte d'un PDF de notes importé (bornes de taille, de pages, de contenu)
 backend/app/main.py  API FastAPI (OpenAPI sur /docs)
 backend/app/question_entities.py, llm_understanding.py  question en langage naturel -> entités du référentiel
@@ -60,7 +65,8 @@ LLM optionnel, dans `backend/.env` (jamais commité) : `LLM_API_KEY`, `LLM_BASE_
 |---|---|
 | `GET /dashboard` | devis en cours, taux de signature, CA prévisionnel par mois |
 | `GET /produits` | liste des produits du référentiel |
-| `GET /alertes` | accords fournisseurs, devis sans réponse, devis à 5,5 % sans attestation, ouvrages dont les poses dépassent le prévu |
+| `GET /alertes` | alertes à traiter (accords fournisseurs, devis sans réponse, devis à 5,5 % sans attestation, ouvrages dont les poses dépassent le prévu) et alertes déjà traitées |
+| `POST /alertes/traiter`, `POST /alertes/rouvrir` | Bruno marque une alerte comme traitée avec un commentaire, ou la rouvre |
 | `GET /devis` | devis nettoyés (filtre `statut`) |
 | `GET /notes`, `GET /notes/{id}` | notes de chantier disponibles |
 | `POST /pre-devis/extraire` | note de chantier -> fiche proposée, correspondances produit, points à vérifier (brouillon) |
@@ -110,6 +116,7 @@ Nous avons choisi la précision ; l'ordre inverse est dans la feuille de route.
 - Extraction des notes : par règles, testée sur 4 notes. Les correspondances « approchantes » (fenêtre alu 1 vantail lue comme 2 vantaux, essence de bois, dimensions hors standard) et les ouvrages hors référentiel (fenêtre cintrée, volets battants bois) sont signalés, jamais chiffrés en silence.
 - Les anciens devis PDF sont facturés aux tarifs perso de Bruno, pas à ceux du référentiel (par exemple +41 % sur la fenêtre PVC) : question ouverte sur la source de vérité.
 - Validation : aucune authentification réelle. Un code partagé optionnel (`VALIDATION_CODE`, variable d'environnement) protège le bouton ; sans lui, toute personne ayant l'URL peut valider. Le devis validé est enregistré dans un fichier SQLite séparé (`VALIDES_PATH`, par défaut à côté de la base) que `make db` n'efface pas, mais qui disparaît sur un hébergement à disque éphémère.
+- Alertes traitées : on enregistre seulement la décision de masquer l'alerte (et un commentaire), la donnée source n'est pas modifiée. Une alerte traitée le reste même si sa valeur évolue (par exemple plus de jours sans réponse) : elle se rouvre à la main. Cette action n'est pas protégée par le code de validation.
 - Le PDF client ne contient ni marge, ni remise fournisseur, ni prix d'achat. SIRET et assurance décennale sont à compléter. Il est marqué « devis de démonstration, données fictives ».
 - Validation refusée si l'âge du logement est inconnu (TVA provisoire) ; les points à vérifier doivent être pris en compte par une case à cocher.
 - Dictée : reconnaissance vocale du navigateur (Chrome ou Edge), le texte dicté s'ajoute à la note et reste modifiable. Elle envoie l'audio au service du navigateur : à n'utiliser qu'avec des notes fictives.
