@@ -1,7 +1,7 @@
 # Atelier copilote Menuiserie MD5
 
 Copilote d'atelier pour Bruno (Ateliers Michel, cas et données fictifs) : tableau de bord des devis,
-alertes, et réponses TVA / RGE qui citent leur règle. Projet MD5 Data & IA x Mandelbrot, décembre 2026.
+alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle. Projet MD5 Data & IA x Mandelbrot, décembre 2026.
 
 ## Architecture (état actuel)
 
@@ -13,11 +13,14 @@ backend/app/rules.py règles TVA / RGE explicites (le LLM n'a jamais la main sur
 backend/app/extraction.py note de chantier -> brouillon de fiche (règles, sans LLM, point d'entrée remplaçable)
 backend/app/chiffrage.py  moteur de chiffrage déterministe
 backend/app/main.py  API FastAPI (OpenAPI sur /docs)
+backend/app/question_entities.py, llm_understanding.py  question en langage naturel -> entités du référentiel
+backend/app/graph_answer.py, supplier_answer.py, graph_paths.py  réponses du référentiel en parcourant le graphe
+backend/evals/       17 questions de test relues à la main (`make eval`)
 backend/tests/       tests pytest
 frontend/            interface (HTML / CSS / JS natif), servie par l'API sur `/`
 ```
 
-Base : SQLite (reconstruite à chaque démarrage depuis `data/raw`). Graphe : tables `graph_nodes` /
+Base : SQLite (reconstruite par `make db` ou `python -m etl.build_db` depuis `data/raw`). Graphe : tables `graph_nodes` /
 `graph_edges` (produit -> fournisseur -> accord ; produit -> règle -> taux de TVA).
 
 ## Lancer en local (PowerShell)
@@ -32,6 +35,19 @@ uvicorn app.main:app --reload
 ```
 
 Puis ouvrir http://127.0.0.1:8000/ (interface) ou http://127.0.0.1:8000/docs (API). Tests : `python -m pytest -q tests`.
+
+## Lancer en local (macOS / Linux, depuis la racine du dépôt)
+
+```bash
+make install   # crée backend/.venv et installe les dépendances
+make db        # reconstruit backend/copilote.db depuis data/raw
+make run       # lance le serveur avec backend/.env (PORT=8000 par défaut)
+make test      # tests du backend, sans LLM
+make eval      # pose les 17 questions de test
+```
+
+LLM optionnel, dans `backend/.env` (jamais commité) : `LLM_API_KEY`, `LLM_BASE_URL` et `LLM_MODEL`
+(API compatible OpenAI, par exemple Groq). Sans clé, les questions sont comprises par les règles seules.
 
 ## Routes
 
@@ -48,6 +64,31 @@ Puis ouvrir http://127.0.0.1:8000/ (interface) ou http://127.0.0.1:8000/docs (AP
 | `POST /pre-devis/chiffrer` | chiffre une fiche de chantier (brouillon à valider, jamais envoyé seul) |
 | `GET /referentiel/tva` | taux de TVA d'un produit, règle appliquée, source, points à vérifier |
 | `GET /referentiel/graphe/{noeud}` | voisins d'un noeud du graphe |
+| `POST /knowledge/question` | question en langage naturel (TVA d'un produit, d'un client ou d'un devis ; fournisseurs et accords), réponse qui cite sa règle, sa source et son chemin dans le graphe |
+
+## Question au référentiel (GraphRAG)
+
+Bruno pose une question (« Quelle TVA pour le devis de Gaudin ? », « Quel fournisseur a un accord actif ? »).
+La réponse se fait en trois temps :
+
+1. **Comprendre** : on repère dans la question des types métier fixés à l'avance (client, produit, fournisseur,
+   âge du logement, TVA annoncée, local professionnel), puis on relie chaque mention à un identifiant du
+   référentiel (« baie alu » -> `KL-BAIE-ALU-02`). Un identifiant absent du graphe est refusé.
+2. **Parcourir le graphe** : produit -> règle -> taux de TVA, produit -> fournisseur -> accord, client -> devis -> produits.
+3. **Répondre** : le taux vient des règles de `rules.py`, la validité d'un accord de `chiffrage.py`. Le texte est
+   écrit par le code, jamais par le LLM. Chaque ligne cite sa règle, sa source et son chemin dans le graphe.
+
+**Pourquoi des tables SQL et pas Neo4j** : le graphe a 144 noeuds et 289 liens, et les autres modules (tableau de bord,
+alertes, chiffrage) lisent déjà la même base SQLite. Deux tables `graph_nodes` / `graph_edges` suffisent à ce volume,
+sans second serveur à déployer. SQL et graphe sont complémentaires : les tables portent les données, le graphe porte les liens.
+
+**Ordre de compréhension : LLM d'abord, règles en secours.** Chaque question part d'abord au LLM, qui ne renvoie
+que des mots (noms de clients, de produits, année du logement) ; les règles prennent le relais s'il ne répond pas.
+L'inverse (règles d'abord, LLM seulement quand elles échouent) serait plus rapide et consommerait moins d'appels,
+mais il faut alors décider quand les règles « ont échoué ». Exemple : dans « TVA de la baie alu chez Gaudain », les règles
+trouvent la baie mais ratent le client mal orthographié ; elles ont trouvé quelque chose, le LLM ne serait pas appelé,
+et la réponse serait incomplète. Sur les 17 questions de test : 16/17 justes avec le LLM, 13/17 avec les règles seules.
+Nous avons choisi la précision ; l'ordre inverse est dans la feuille de route.
 
 ## Limites connues
 
@@ -59,3 +100,5 @@ Puis ouvrir http://127.0.0.1:8000/ (interface) ou http://127.0.0.1:8000/docs (AP
 - Extraction des notes : par règles, testée sur 4 notes. Les correspondances « approchantes » (fenêtre alu 1 vantail lue comme 2 vantaux, essence de bois, dimensions hors standard) et les ouvrages hors référentiel (fenêtre cintrée, volets battants bois) sont signalés, jamais chiffrés en silence.
 - Les anciens devis PDF sont facturés aux tarifs perso de Bruno, pas à ceux du référentiel (par exemple +41 % sur la fenêtre PVC) : question ouverte sur la source de vérité.
 - Pas encore : extracteur LLM, OCR des factures scannées, rapprochement comptable, déploiement.
+- Question au référentiel : ne couvre pas encore les chantiers, les commerciaux ni les catégories de produits de l'ontologie du kit ;
+  une faute de frappe sur un client n'est comprise que par le LLM ; la saisie vocale utilise la reconnaissance de Chrome.
