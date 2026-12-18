@@ -7,6 +7,20 @@ alertes, et réponses TVA / RGE, fournisseurs et accords qui citent leur règle.
 
 **Vidéo de démo : https://drive.google.com/file/d/1IH3orCMWjiXEjRP-5QVtKNvBG5P6AW_l/view?usp=sharing**
 
+## Ce que Bruno peut faire
+
+| Écran | Ce qu'il fait |
+|---|---|
+| **Tableau de bord** | devis en cours, taux de signature, chiffre d'affaires prévisionnel par mois, ce qu'il faut traiter en premier, écarts d'heures de pose entre le prévu et le réel |
+| **Alertes** | accords fournisseurs qui expirent, devis sans réponse, devis à 5,5 % sans attestation, poses qui dépassent le prévu ; Bruno marque une alerte comme traitée avec un commentaire, ou la rouvre |
+| **Pré-devis** | Bruno choisit, dicte au micro ou importe en PDF une note de chantier ; il reçoit une fiche avec les points à vérifier, puis un chiffrage en brouillon. Rien ne part sans lui : il valide le devis, qui est numéroté et figé, puis télécharge le PDF client |
+| **Référentiel** | Bruno pose sa question au clavier ou **au micro** (« Quelle TVA pour le devis de Gaudin ? », « Quel fournisseur a un accord actif ? ») ; la réponse commence par une phrase simple, puis « Pourquoi ? » montre la règle, la source et le chemin dans le graphe. Un second onglet calcule la TVA d'un produit selon l'âge du logement |
+| **Devis** | suivi des devis nettoyé, avec filtre par statut, recherche et anomalies détectées ; anciens devis PDF relus et contrôlés (calculs, attestation, prix du référentiel) |
+
+**À la voix** : un petit micro dans le champ de question du Référentiel et dans la note du Pré-devis permet de parler
+au lieu de taper, pratique sur un chantier les mains prises. Le texte reconnu s'affiche et reste modifiable ; dans le
+Référentiel, la question part toute seule. Reconnaissance vocale du navigateur (Chrome ou Edge).
+
 ## Architecture (état actuel)
 
 ![Architecture du copilote d'atelier](docs/architecture.svg)
